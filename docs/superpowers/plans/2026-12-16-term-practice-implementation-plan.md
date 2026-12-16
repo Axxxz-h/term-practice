@@ -30,6 +30,7 @@
 - 所有功能验收按设计说明 A01—A22；生成内容需按设计说明第 14.2 节做课程抽样审查，试点和性能样本按第 14.3 节执行。
 - 每个任务通过对应测试后单独提交，便于回退或复核；不得把失败测试隐藏在后续任务中。
 - 首版私有账户默认使用邮箱/密码登录，密码以 Argon2id 保存；服务端使用随机会话令牌和 HttpOnly/Secure/SameSite cookie。本地邮件测试使用 Mailpit，短信、微信和社交登录暂缓。
+- API 路由统一由 `services/api/app/api/router.py` 注册；每个领域路由都使用 `get_current_user` 获取权限上下文。
 
 ---
 
@@ -44,8 +45,9 @@ apps/web/
   src/lib/api-client.ts        # 会话与 API 调用
   tests/                       # 前端组件和端到端测试
 services/api/
+  app/api/router.py            # 稳定的 API 路由汇总入口
   app/api/routes/              # HTTP 路由与响应模型
-  app/core/                    # 配置、会话、日志、权限
+  app/core/                    # 配置、会话、日志、权限与当前用户依赖
   app/domain/                  # 可独立测试的领域规则和模型
   app/repos/                   # 数据库读写和课程隔离过滤
   app/services/                # 应用流程编排
@@ -67,20 +69,28 @@ BlueprintValidation(is_valid, computed_score, score_delta, errors, allocations)
 FocusPoint(id, title, summary, evidence_ids, evidence_kind, priority, status)
 QuestionDraft(type_label, prompt, answer_control, points, difficulty, answer_key, rubric, evidence_ids, focus_point_id)
 AttemptAnswer(question_id, answer_text, saved_at, synced_at)
+UserPrincipal(id, email)
+get_current_user(request) -> UserPrincipal
+FocusVersion(id, point_ids, material_versions, blueprint_version_id, confirmed_at)
+Score(points_awarded, max_points, feedback, source_evidence_ids)
+ReviewItem(id, attempt_id, question_id, focus_point_id, status, review_reason)
+QuestionReportLookup.contains_active_report(question_id) -> bool
 ```
 
-## 任务 1：初始化项目、开发环境与契约测试
+任务 1 建立 `api/router.py` 并将健康路由挂入；后续 HTTP 路由只在该汇总文件注册。任务 2 实现 `get_current_user`，之后所有私有路由复用该权限依赖。组卷任务依赖 `QuestionReportLookup` 抽象；先在任务 6 定义与测试，任务 8 再提供持久化实现，避免组卷校验依赖尚未创建的报告表。
+
+## Task 1: 初始化项目、开发环境与契约测试
 
 **目标交付：** 空项目可以一条命令启动数据库、队列和对象存储；API、Web、worker 有健康检查和最小 CI。
 
 **创建文件：**
 
 - `apps/web/package.json`、`apps/web/tsconfig.json`、`apps/web/src/app/layout.tsx`、`apps/web/src/app/page.tsx`
-- `services/api/pyproject.toml`、`services/api/app/main.py`、`services/api/app/core/settings.py`
+- `services/api/pyproject.toml`、`services/api/app/main.py`、`services/api/app/api/router.py`、`services/api/app/core/settings.py`
 - `infra/compose.yaml`、`.env.example`、`.gitignore`
 - `services/api/tests/unit/test_health.py`、`apps/web/tests/health.test.ts`
 
-**接口：** `create_app(settings) -> FastAPI`；`GET /health -> {"status":"ok"}`；Web 首页能读取 API 健康状态。
+**接口：** `create_app(settings) -> FastAPI`；中心 API router 挂载健康路由；`GET /health -> {"status":"ok"}`；Web 首页能读取 API 健康状态。后续任务的路由只注册在 `api/router.py`，不复制 app 初始化。
 
 - [ ] 在项目根目录初始化 Git，建立 monorepo、安装并锁定 Python 与 Node 依赖，写 `.env.example`，不得提交真实密钥。
 - [ ] 写 `test_health.py` 并运行 `pytest services/api/tests/unit/test_health.py -q`；预期因 API 尚不存在而失败。
@@ -89,7 +99,7 @@ AttemptAnswer(question_id, answer_text, saved_at, synced_at)
 - [ ] 配置 compose 的 PostgreSQL/pgvector、Redis、本地 S3 兼容存储和 Mailpit，并运行启动检查。
 - [ ] 完整检查 `pytest services/api/tests/unit -q`、`pnpm --dir apps/web test`；提交项目骨架。
 
-## 任务 2：会话、课程隔离、版本表与删除基础
+## Task 2: 会话、课程隔离、版本表与删除基础
 
 **目标交付：** 学生登录后建立私有课程；所有读取都通过当前用户过滤；删除会立即关闭权限并安排可追踪的清理任务。
 
@@ -98,7 +108,7 @@ AttemptAnswer(question_id, answer_text, saved_at, synced_at)
 - `services/api/app/domain/course.py`、`services/api/app/domain/deletion.py`
 - `services/api/app/repos/course_repo.py`、`services/api/app/repos/deletion_repo.py`
 - `services/api/app/api/routes/auth.py`、`services/api/app/api/routes/courses.py`
-- `services/api/app/services/course_service.py`、`services/api/app/jobs/purge_course.py`
+- `services/api/app/core/security.py`、`services/api/app/services/course_service.py`、`services/api/app/jobs/purge_course.py`
 - `services/api/migrations/versions/0001_users_courses.py`
 - `services/api/tests/unit/test_course_service.py`、`services/api/tests/integration/test_course_isolation.py`
 - `services/api/tests/integration/test_auth_sessions.py`
@@ -106,7 +116,9 @@ AttemptAnswer(question_id, answer_text, saved_at, synced_at)
 
 邮箱注册需验证邮件，支持重置密码。开发环境使用 Mailpit；生产 SMTP 通过配置注入，不绑定到会话领域逻辑。
 
-**接口：** `CourseService.create(user_id, name)`、`CourseService.get_owned(user_id, course_id)`、`CourseService.delete(user_id, course_id)`；路由 `GET/POST /api/courses` 与 `DELETE /api/courses/{course_id}`。删除返回 `202` 和 `deletion_id`。
+**接口：** `CourseService.create(user_id, name)`、`CourseService.get_owned(user_id, course_id)`、`CourseService.delete(user_id, course_id)`；路由 `GET/POST /api/courses` 与 `DELETE /api/courses/{course_id}`。删除仅创建删除墓碑/outbox 并立即撤销权限，返回 `202` 和 `deletion_id`；删除状态由任务 9 的 `GET /api/deletions/{deletion_id}` 提供。
+
+`get_current_user(request) -> UserPrincipal` 读取并校验服务端会话；材料、蓝图、重点、组卷、答题和复习路由都通过它取得 user id，再用课程归属过滤数据。
 
 认证路由为 `POST /api/auth/register`、`POST /api/auth/verify-email`、`POST /api/auth/login`、`POST /api/auth/logout`、`POST /api/auth/password-reset/request` 和 `POST /api/auth/password-reset/complete`。邮箱 token 一次性且短时有效；密码重置后撤销已有会话。
 
@@ -119,7 +131,7 @@ AttemptAnswer(question_id, answer_text, saved_at, synced_at)
 - [ ] 写删除 API 幂等和撤销访问测试，运行 `pytest services/api/tests/unit/test_course_service.py services/api/tests/integration/test_course_isolation.py services/api/tests/integration/test_auth_sessions.py -q`。
 - [ ] Web 增加确认式删除交互和删除状态提示；验证用户不能通过改 URL 访问别人的课程。
 
-## 任务 3：材料上传、文本抽取与出处索引
+## Task 3: 材料上传、文本抽取与出处索引
 
 **目标交付：** PDF、PPTX、DOCX 变成可追溯文本片段；部分解析与任务失败都明确显示，并可恢复。
 
@@ -145,7 +157,7 @@ AttemptAnswer(question_id, answer_text, saved_at, synced_at)
 - [ ] 运行 `pytest services/api/tests/unit/test_parser_locations.py services/api/tests/integration/test_material_upload.py -q`。
 - [ ] 实现材料列表和覆盖页；运行 Playwright 覆盖 A01/A02 与失败重试显示。
 
-## 任务 4：蓝图验证、难度分配和题型控件
+## Task 4: 蓝图验证、难度分配和题型控件
 
 **目标交付：** 纯领域逻辑确定题量、题分、总分、难度分配和可用作答控件；非法蓝图不能进入组卷任务。
 
@@ -184,7 +196,7 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - [ ] 实现蓝图草稿保存与版本；Web 实时显示行总分、整卷总分和行内/整卷难度分布。
 - [ ] 运行 `pytest services/api/tests/unit/test_blueprint_validation.py services/api/tests/unit/test_difficulty_allocation.py -q` 并完成 A03—A05/A16/A17。
 
-## 任务 5：有材料依据的重点整理与范围缺口
+## Task 5: 有材料依据的重点整理与范围缺口
 
 **目标交付：** 重点卡片可核对出处、证据类型和优先级；考试范围不提供内容，范围超出材料时阻止相关生成。
 
@@ -204,13 +216,14 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - [ ] 将“优先/普通/补充/排除”保存为重点版本；一旦确认，组卷使用该版本快照。
 - [ ] 运行 `pytest services/api/tests/unit/test_focus_evidence.py services/api/tests/integration/test_focus_scope.py -q`；Web 完成 A06/A07/A22。
 
-## 任务 6：组卷流水线、来源校验、重试与去重
+## Task 6: 组卷流水线、来源校验、重试与去重
 
 **目标交付：** 组卷只发布满足蓝图、答案依据和来源要求的完整试卷；错误题目最多重试两次；取消任务不产生晚到试卷。
 
 **创建文件：**
 
 - `services/api/app/domain/question.py`、`services/api/app/domain/exam.py`
+- `services/api/app/domain/question_report.py`
 - `services/api/app/services/model_provider.py`、`services/api/app/services/exam_builder.py`、`services/api/app/services/exam_validator.py`
 - `services/api/app/jobs/build_exam.py`、`services/api/app/repos/exam_repo.py`
 - `services/api/app/api/routes/exams.py`
@@ -219,6 +232,8 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - `apps/web/src/features/exam/ExamSetup.tsx`、`ExamBuildProgress.tsx`、`ExamPreview.tsx`
 
 **接口：** `ModelProvider.generate_json(schema, evidence_chunks, blueprint_row) -> QuestionDraft`；`ExamBuilder.build(course_id, blueprint_version_id, focus_version_id, material_versions) -> Exam`；`ExamValidator.validate(exam) -> list[ValidationError]`。
+
+本任务定义 `QuestionReportLookup` 协议，组卷校验只询问题目是否有有效举报；本任务测试使用 fake lookup。举报表与真实存储在任务 8 实现。
 
 - [ ] 建 deterministic FakeModelProvider；先测 JSON 结构解析、超时和无效内容响应。
 - [ ] 写单题校验测试：缺出处、来源不存在、答案不匹配、量表分值不等于题分时拒绝。
@@ -235,7 +250,7 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - [ ] 实现取消终态守卫；数据库发布事务检查任务仍为 active 后才写入完整试卷。
 - [ ] 运行 `pytest services/api/tests/unit/test_exam_validator.py services/api/tests/integration/test_exam_jobs.py -q`，完成 A15/A18。
 
-## 任务 7：作答、服务端计时和幂等提交
+## Task 7: 作答、服务端计时和幂等提交
 
 **目标交付：** 一个完整发布卷可在桌面与手机上作答，自动保存；服务端截止时间有效；重试提交只形成一份结果。
 
@@ -257,7 +272,7 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - [ ] 写 Playwright 流程，验证 A10/A13、手机输入法与提交按钮可见性。
 - [ ] 运行 `pytest services/api/tests/unit/test_attempt_timer.py services/api/tests/integration/test_attempt_submit.py -q` 和 `pnpm --dir apps/web exec playwright test tests/e2e/attempt.spec.ts`。
 
-## 任务 8：客观判分、主观参考评分、举报与错题复习
+## Task 8: 客观判分、主观参考评分、举报与错题复习
 
 **目标交付：** 交卷后客观题可复核判分，主观题评分失败不阻塞结果；错题、量表自勾、手动标记和问题题可形成透明复习清单。
 
@@ -266,6 +281,7 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - `services/api/app/services/objective_grader.py`、`services/api/app/services/rubric_feedback.py`
 - `services/api/app/domain/review_item.py`、`services/api/app/services/review_service.py`
 - `services/api/app/api/routes/reviews.py`、`services/api/app/api/routes/question_reports.py`
+- `services/api/app/repos/question_report_repo.py`
 - `services/api/migrations/versions/0007_review_reports.py`
 - `services/api/tests/unit/test_grading_rules.py`、`services/api/tests/integration/test_review_fallback.py`
 - `apps/web/src/features/results/ResultSummary.tsx`、`RubricSelfCheck.tsx`、`QuestionReportButton.tsx`、`ReviewQueue.tsx`
@@ -279,7 +295,7 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - [ ] 写来源跳转和版本回链测试，验证修改材料后旧试卷/旧答案不变。
 - [ ] 运行 `pytest services/api/tests/unit/test_grading_rules.py services/api/tests/integration/test_review_fallback.py -q`，完成 A08/A09/A14/A16。
 
-## 任务 9：分层删除、24 小时清理与隔离验证
+## Task 9: 分层删除、24 小时清理与隔离验证
 
 **目标交付：** 删除课程立即撤销权限并停止任务；后台逐层清理所有内容，24 小时内形成可核验的完成记录。
 
@@ -291,7 +307,7 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - `services/api/tests/integration/test_delete_all_layers.py`、`test_delete_deadline.py`、`test_delete_sweeper_recovery.py`
 - `docs/operations/runbook.md`
 
-**接口：** `purge_course(deletion_id) -> DeletionResult`；结果逐项记录 `files_deleted`、`vectors_deleted`、`derived_rows_deleted`、`jobs_cancelled`、`completed_at`。持久 tombstone/outbox 在任务队列外记录所有待删除工作；周期 sweeper 重新投递；deadline monitor 提醒临近/逾期任务。墓碑只保存不可回溯课程内容的 ID 和状态。
+**接口：** `purge_course(deletion_id) -> DeletionResult`；结果逐项记录 `files_deleted`、`vectors_deleted`、`derived_rows_deleted`、`jobs_cancelled`、`completed_at`。持久 tombstone/outbox 在任务队列外记录所有待删除工作；周期 sweeper 重新投递；deadline monitor 提醒临近/逾期任务。`GET /api/deletions/{deletion_id}` 只返回清理阶段和完成状态，不返回课程内容。墓碑只保存不可回溯课程内容的 ID 和状态。
 
 - [ ] 在一笔数据库事务中写入删除墓碑和 outbox，再投递清理任务；数据库失败不得出现“已删除但没任务”的状态。
 - [ ] 写队列清空/worker 重启测试：周期 sweeper 从持久 outbox 发现未完成删除并重新投递；已完成 tombstone 不会重复创建任务。
@@ -303,7 +319,7 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - [ ] 验证服务端删除状态同步到浏览器，本机离线草稿在下次连接清除；隐私运行手册说明人工检查步骤。
 - [ ] 运行 `pytest services/api/tests/integration/test_delete_all_layers.py services/api/tests/integration/test_delete_deadline.py services/api/tests/integration/test_delete_sweeper_recovery.py -q`，完成 A11/A12/A21。
 
-## 任务 10：整卷浏览器验收与输入兼容
+## Task 10: 整卷浏览器验收与输入兼容
 
 **目标交付：** 核心流程在设计要求的浏览器版本和宽度上完成，中文、长文本、公式与离线输入可恢复。
 
@@ -320,7 +336,7 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - [ ] 在真实 iOS 与 Android 设备按锁定的浏览器矩阵手动核对系统软键盘、组词、保存和提交；记录设备型号、系统与浏览器版本。
 - [ ] 运行 `pnpm --dir apps/web exec playwright test tests/e2e/responsive.spec.ts tests/e2e/answer-limits.spec.ts`，完成 A19/A20。
 
-## 任务 11：A01—A22 端到端、质量抽检和试点门槛
+## Task 11: A01—A22 端到端、质量抽检和试点门槛
 
 **目标交付：** 全部确定性验收可重复运行；模型内容按约定抽样审查；性能与用户指标使用规定的最小样本量和分母。
 
