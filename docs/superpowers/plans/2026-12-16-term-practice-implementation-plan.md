@@ -92,7 +92,7 @@ QuestionReportLookup.contains_active_report(question_id) -> bool
 
 **接口：** `create_app(settings) -> FastAPI`；中心 API router 挂载健康路由；`GET /health -> {"status":"ok"}`；Web 首页能读取 API 健康状态。后续任务的路由只注册在 `api/router.py`，不复制 app 初始化。
 
-- [ ] 在项目根目录初始化 Git，建立 monorepo、安装并锁定 Python 与 Node 依赖，写 `.env.example`，不得提交真实密钥。
+- [ ] 在项目根目录检查 Git 状态；已有仓库与分支时保留，不重新初始化。建立 monorepo 目录，安装并锁定 Python 与 Node 依赖，写 `.env.example`，不得提交真实密钥。
 - [ ] 写 `test_health.py` 并运行 `pytest services/api/tests/unit/test_health.py -q`；预期因 API 尚不存在而失败。
 - [ ] 实现 FastAPI 配置、健康路由和启动命令；加入不泄露密钥的配置检查。
 - [ ] 写 Web 健康状态测试并运行 `pnpm --dir apps/web test -- health.test.ts`；预期首页健康状态通过。
