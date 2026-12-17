@@ -210,11 +210,11 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 
 **接口：** `extract_focus(course_id, material_version_ids, blueprint_id, exam_scope) -> list[FocusPoint]`；`confirm_focus(user_id, course_id, point_ids, edits) -> FocusVersion`。模型生成必须提供可解析的 `evidence_ids`。
 
-- [ ] 写测试：课件重复只能标“课件反复涉及”；学生标记“老师明确要求”保存为用户确认；无出处点为待确认。
-- [ ] 写测试：考试范围指出材料不存在的章节时产出 gap，不由模型根据范围文字补写知识点。
-- [ ] 实现模型输出结构验证、出处存在性校验、支持理由与手动优先级。
-- [ ] 将“优先/普通/补充/排除”保存为重点版本；一旦确认，组卷使用该版本快照。
-- [ ] 运行 `pytest services/api/tests/unit/test_focus_evidence.py services/api/tests/integration/test_focus_scope.py -q`；Web 完成 A06/A07/A22。
+- [x] 写测试：课件重复只能标“课件反复涉及”；学生标记“老师明确要求”保存为用户确认；无出处点为待确认。
+- [x] 写测试：考试范围指出材料不存在的章节时产出 gap，不由模型根据范围文字补写知识点。
+- [x] 实现模型输出结构验证、出处存在性校验、支持理由与手动优先级。
+- [x] 将“优先/普通/补充/排除”保存为重点版本；一旦确认，组卷使用该版本快照。
+- [x] 运行 `pytest services/api/tests/unit/test_focus_evidence.py services/api/tests/integration/test_focus_scope.py -q`；Web 完成 A06/A07/A22。
 
 ## Task 6: 组卷流水线、来源校验、重试与去重
 
