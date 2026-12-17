@@ -22,7 +22,7 @@ jobs:
       - run: python -m pip install -r services/api/requirements.lock
       - run: pytest services/api/tests/unit -q
       - run: ruff check services/api
-      - run: python -m app.worker
+      - run: python -m app.worker --healthcheck
   web:
     runs-on: ubuntu-latest
     steps:

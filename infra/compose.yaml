@@ -32,3 +32,47 @@ services:
   mailpit:
     image: axllent/mailpit:v1.27
     ports: ["1025:1025", "8025:8025"]
+  api:
+    build: ../services/api
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    environment: &application-environment
+      APP_NAME: 期末练场 API
+      ENVIRONMENT: development
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-practice}:${POSTGRES_PASSWORD:-local-change-me}@postgres:5432/${POSTGRES_DB:-practice}
+      REDIS_URL: redis://redis:6379/0
+      OBJECT_STORE_ENDPOINT: http://s3mock:9090
+      OBJECT_STORE_BUCKET: ${OBJECT_STORE_BUCKET:-term-practice}
+      OBJECT_STORE_ACCESS_KEY: ${OBJECT_STORE_ACCESS_KEY:-local-access-key}
+      OBJECT_STORE_SECRET_KEY: ${OBJECT_STORE_SECRET_KEY:-local-secret-key}
+      SESSION_SECRET: ${SESSION_SECRET:-local-development-only-change-me}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:-no-reply@term-practice.local}
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      s3mock: { condition: service_healthy }
+      mailpit: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+  worker:
+    build: ../services/api
+    command: ["python", "-m", "app.worker"]
+    environment: *application-environment
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.worker", "--healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped

@@ -2,10 +2,12 @@ from fastapi import APIRouter
 
 from app.api.routes.auth import router as auth_router
 from app.api.routes.courses import router as courses_router
+from app.api.routes.materials import router as materials_router
 
 router = APIRouter()
 router.include_router(auth_router)
 router.include_router(courses_router)
+router.include_router(materials_router)
 
 
 @router.get("/health", tags=["system"])

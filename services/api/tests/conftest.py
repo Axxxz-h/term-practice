@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
 from app.core.settings import Settings
-from app.domain import auth, course, deletion  # noqa: F401
+from app.domain import auth, course, deletion, material, source_chunk  # noqa: F401
 from app.main import create_app
 from tests.helpers import ASGITestClient
 

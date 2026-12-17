@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     object_store_bucket: str = "term-practice"
     object_store_access_key: str = "local-access-key"
     object_store_secret_key: str = "local-secret-key"
+    material_max_file_bytes: int = 30 * 1024 * 1024
+    course_max_material_count: int = 10
+    course_max_material_bytes: int = 100 * 1024 * 1024
+    material_parse_timeout_seconds: int = 600
     session_secret: str = "local-development-only-change-me"
     smtp_host: str = "localhost"
     smtp_port: int = 1025

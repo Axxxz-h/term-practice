@@ -9,9 +9,10 @@ export interface Course {
 interface CourseListProps {
   courses: Course[];
   onDelete: (course: Course) => void;
+  onSelect?: (course: Course) => void;
 }
 
-export function CourseList({ courses, onDelete }: CourseListProps) {
+export function CourseList({ courses, onDelete, onSelect }: CourseListProps) {
   if (courses.length === 0) return <p>还没有课程，先创建一门课程。</p>;
 
   return (
@@ -19,6 +20,11 @@ export function CourseList({ courses, onDelete }: CourseListProps) {
       {courses.map((course) => (
         <li key={course.id}>
           <span>{course.name}</span>
+          {onSelect && (
+            <button type="button" onClick={() => onSelect(course)}>
+              打开材料
+            </button>
+          )}
           <button type="button" onClick={() => onDelete(course)}>
             删除
           </button>

@@ -1,0 +1,122 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { MaterialUpload } from "../src/features/materials/MaterialUpload";
+import { MaterialDeleteDialog } from "../src/features/materials/MaterialDeleteDialog";
+import { ParseCoverage } from "../src/features/materials/ParseCoverage";
+import { SourcePreview } from "../src/features/materials/SourcePreview";
+import type { Material } from "../src/features/materials/types";
+
+const material: Material = {
+  id: "material-1",
+  course_id: "course-1",
+  original_name: "week-1.pdf",
+  format: "pdf",
+  version: 1,
+  is_current: true,
+  size_bytes: 100,
+  status: "partial",
+  created_at: 1,
+  coverage: {
+    total_units: 3,
+    parsed_units: 2,
+    needs_confirmation_units: 1,
+    failed_units: 1,
+    percent: 67,
+  },
+};
+
+describe("material import and review", () => {
+  it("uploads selected files with session credentials and reports queued state", async () => {
+    const onUploaded = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => material,
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<MaterialUpload courseId="course-1" onUploaded={onUploaded} />);
+    const file = new File(["%PDF"], "week-1.pdf", { type: "application/pdf" });
+
+    fireEvent.change(screen.getByLabelText("选择课件文件"), {
+      target: { files: [file] },
+    });
+
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledWith(material));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/api/courses/course-1/materials",
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+    expect(screen.getByRole("status").textContent).toContain("已接收");
+  });
+
+  it("shows readable coverage gaps and lets the student retry failed work", async () => {
+    const onChanged = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => material }));
+    render(<ParseCoverage material={material} onChanged={onChanged} />);
+
+    expect(screen.getByText("部分内容待确认")).toBeTruthy();
+    expect(screen.getByText(/已解析 2\/3 个位置；1 处待确认/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "重试失败位置" }));
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it("requires explicit confirmation before saving a source transcription", async () => {
+    const onSaved = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <SourcePreview
+        materialId="material-1"
+        chunks={[
+          {
+            id: "chunk-1",
+            unit_key: "page:2",
+            chunk_index: 0,
+            text: "",
+            status: "needs_confirmation",
+            location: { page: 2 },
+            error_codes: ["unreadable_image"],
+            user_transcription: null,
+          },
+        ]}
+        onSaved={onSaved}
+      />,
+    );
+
+    expect(screen.getByText("第 2 页")).toBeTruthy();
+    expect(screen.getByText("图片或扫描内容需要人工核对")).toBeTruthy();
+    const save = screen.getByRole("button", { name: "保存确认内容" }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText("补充并核对这处内容"), {
+      target: { value: "A = B" },
+    });
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/api/materials/material-1/chunks/chunk-1/transcription",
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+  });
+
+  it("asks before deleting a material and keeps the session cookie", async () => {
+    const onDeleted = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ removed: true }) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MaterialDeleteDialog material={material} onClose={vi.fn()} onDeleted={onDeleted} />,
+    );
+
+    expect(screen.getByRole("heading", { name: "移除“week-1.pdf”？" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "确认移除" }));
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/api/materials/material-1",
+      expect.objectContaining({ method: "DELETE", credentials: "include" }),
+    );
+  });
+});

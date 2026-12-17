@@ -147,15 +147,15 @@ QuestionReportLookup.contains_active_report(question_id) -> bool
 
 **接口：** `POST /api/courses/{course_id}/materials` 创建解析任务；`GET /api/materials/{id}` 返回状态与覆盖；`POST /api/materials/{id}/retry` 从已完成片段续跑。每个片段输出 `ParsedSourceChunk`。
 
-- [ ] 定义 `ParsedSourceChunk` 数据结构和 parser 错误枚举；先写成功、空页、解析失败三类通用 fixture 测试。
-- [ ] 实现文件大小/数量/扩展名校验、对象存储隔离路径和上传授权；无权课程上传为 404。
-- [ ] 独立实现 PDF 解析器并先写页码/页内片段测试；扫描页和无文本页返回显式缺口。
-- [ ] 独立实现 PPTX 解析器并先写幻灯片编号/标题测试；每张幻灯片各自保留定位。
-- [ ] 独立实现 DOCX 解析器并先写章节/段落定位测试；不制造不稳定的排版页码。
-- [ ] 对公式和图表无法可靠读取的源位置生成待确认片段，不把空文本当作解析成功。
-- [ ] 把解析作为可重试/取消的后台任务；任务重试从未完成的页/幻灯片/段落开始。
-- [ ] 运行 `pytest services/api/tests/unit/test_parser_locations.py services/api/tests/integration/test_material_upload.py -q`。
-- [ ] 实现材料列表和覆盖页；运行 Playwright 覆盖 A01/A02 与失败重试显示。
+- [x] 定义 `ParsedSourceChunk` 数据结构和 parser 错误枚举；先写成功、空页、解析失败三类通用 fixture 测试。
+- [x] 实现文件大小/数量/扩展名校验、对象存储隔离路径和上传授权；无权课程上传为 404。
+- [x] 独立实现 PDF 解析器并先写页码/页内片段测试；扫描页和无文本页返回显式缺口。
+- [x] 独立实现 PPTX 解析器并先写幻灯片编号/标题测试；每张幻灯片各自保留定位。
+- [x] 独立实现 DOCX 解析器并先写章节/段落定位测试；不制造不稳定的排版页码。
+- [x] 对公式和图表无法可靠读取的源位置生成待确认片段，不把空文本当作解析成功。
+- [x] 把解析作为可重试/取消的后台任务；任务重试从未完成的页/幻灯片/段落开始。
+- [x] 运行 `pytest services/api/tests/unit/test_parser_locations.py services/api/tests/integration/test_material_upload.py -q`。
+- [x] 实现材料列表和覆盖页；运行 Playwright 覆盖 A01/A02 与失败重试显示。
 
 ## Task 4: 蓝图验证、难度分配和题型控件
 

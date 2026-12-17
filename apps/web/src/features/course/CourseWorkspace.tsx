@@ -5,6 +5,7 @@ import { AuthPanel } from "./AuthPanel";
 import { CourseCreateForm } from "./CourseCreateForm";
 import { CourseDeleteDialog } from "./CourseDeleteDialog";
 import { CourseList, type Course } from "./CourseList";
+import { MaterialWorkspace } from "../materials/MaterialWorkspace";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -14,6 +15,7 @@ export function CourseWorkspace() {
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<Course | null>(null);
+  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [deletionNotice, setDeletionNotice] = useState("");
 
   const loadCourses = useCallback(async () => {
@@ -54,7 +56,13 @@ export function CourseWorkspace() {
         <button type="button" onClick={logout}>退出登录</button>
       </header>
       <CourseCreateForm onCreated={(course) => setCourses((current) => [course, ...current])} />
-      <CourseList courses={courses} onDelete={setSelected} />
+      <CourseList courses={courses} onDelete={setSelected} onSelect={setSelectedCourse} />
+      {selectedCourse && (
+        <div>
+          <button type="button" onClick={() => setSelectedCourse(null)}>返回课程</button>
+          <MaterialWorkspace course={selectedCourse} />
+        </div>
+      )}
       {deletionNotice && <p role="status">删除请求已受理（{deletionNotice}）。</p>}
       {selected && (
         <CourseDeleteDialog
@@ -62,6 +70,7 @@ export function CourseWorkspace() {
           onClose={() => setSelected(null)}
           onDeleted={(deletionId) => {
             setCourses((current) => current.filter((course) => course.id !== selected.id));
+            if (selectedCourse?.id === selected.id) setSelectedCourse(null);
             setDeletionNotice(deletionId);
           }}
         />
