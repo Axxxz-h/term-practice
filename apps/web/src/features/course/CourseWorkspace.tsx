@@ -6,6 +6,7 @@ import { CourseCreateForm } from "./CourseCreateForm";
 import { CourseDeleteDialog } from "./CourseDeleteDialog";
 import { CourseList, type Course } from "./CourseList";
 import { MaterialWorkspace } from "../materials/MaterialWorkspace";
+import { BlueprintEditor } from "../blueprint/BlueprintEditor";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -16,6 +17,7 @@ export function CourseWorkspace() {
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<Course | null>(null);
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const [courseTab, setCourseTab] = useState<"materials" | "blueprint">("materials");
   const [deletionNotice, setDeletionNotice] = useState("");
 
   const loadCourses = useCallback(async () => {
@@ -60,7 +62,27 @@ export function CourseWorkspace() {
       {selectedCourse && (
         <div>
           <button type="button" onClick={() => setSelectedCourse(null)}>返回课程</button>
-          <MaterialWorkspace course={selectedCourse} />
+          <nav aria-label="课程工作区">
+            <button
+              type="button"
+              aria-pressed={courseTab === "materials"}
+              onClick={() => setCourseTab("materials")}
+            >
+              材料管理
+            </button>
+            <button
+              type="button"
+              aria-pressed={courseTab === "blueprint"}
+              onClick={() => setCourseTab("blueprint")}
+            >
+              考试蓝图
+            </button>
+          </nav>
+          {courseTab === "materials" ? (
+            <MaterialWorkspace course={selectedCourse} />
+          ) : (
+            <BlueprintEditor course={selectedCourse} />
+          )}
         </div>
       )}
       {deletionNotice && <p role="status">删除请求已受理（{deletionNotice}）。</p>}

@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from app.api.router import router
 from app.core.database import create_database_engine
 from app.core.settings import Settings
-from app.domain import auth, course, deletion, material, source_chunk  # noqa: F401
+from app.domain import auth, blueprint, course, deletion, material, source_chunk  # noqa: F401
 from app.jobs.material_queue import RedisMaterialQueue
 from app.services.email_service import EmailService
 from app.services.object_store import S3ObjectStore
