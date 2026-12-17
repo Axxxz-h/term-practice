@@ -4,7 +4,16 @@ import Home from "../src/app/page";
 
 describe("home health status", () => {
   it("shows API health state", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ status: "ok" }) }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) =>
+        Promise.resolve(
+          String(input).endsWith("/health")
+            ? { ok: true, status: 200, json: async () => ({ status: "ok" }) }
+            : { ok: false, status: 401, json: async () => ({}) },
+        ),
+      ),
+    );
     render(await Home());
     expect(screen.getByText("API 已连接")).toBeTruthy();
   });

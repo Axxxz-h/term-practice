@@ -1,0 +1,71 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AuthPanel } from "./AuthPanel";
+import { CourseCreateForm } from "./CourseCreateForm";
+import { CourseDeleteDialog } from "./CourseDeleteDialog";
+import { CourseList, type Course } from "./CourseList";
+
+const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+
+export function CourseWorkspace() {
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refresh, setRefresh] = useState(0);
+  const [selected, setSelected] = useState<Course | null>(null);
+  const [deletionNotice, setDeletionNotice] = useState("");
+
+  const loadCourses = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${apiBase}/api/courses`, { credentials: "include", cache: "no-store" });
+      if (response.status === 401) {
+        setSignedIn(false);
+        setCourses([]);
+      } else if (response.ok) {
+        setCourses(await response.json());
+        setSignedIn(true);
+      }
+    } catch {
+      setSignedIn(false);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCourses();
+  }, [loadCourses, refresh]);
+
+  async function logout() {
+    await fetch(`${apiBase}/api/auth/logout`, { method: "POST", credentials: "include" });
+    setCourses([]);
+    setSignedIn(false);
+  }
+
+  if (loading && signedIn === null) return <p role="status">正在加载课程…</p>;
+  if (!signedIn) return <AuthPanel onSignedIn={() => setRefresh((value) => value + 1)} />;
+
+  return (
+    <section aria-labelledby="courses-heading">
+      <header>
+        <h2 id="courses-heading">我的课程</h2>
+        <button type="button" onClick={logout}>退出登录</button>
+      </header>
+      <CourseCreateForm onCreated={(course) => setCourses((current) => [course, ...current])} />
+      <CourseList courses={courses} onDelete={setSelected} />
+      {deletionNotice && <p role="status">删除请求已受理（{deletionNotice}）。</p>}
+      {selected && (
+        <CourseDeleteDialog
+          course={selected}
+          onClose={() => setSelected(null)}
+          onDeleted={(deletionId) => {
+            setCourses((current) => current.filter((course) => course.id !== selected.id));
+            setDeletionNotice(deletionId);
+          }}
+        />
+      )}
+    </section>
+  );
+}
