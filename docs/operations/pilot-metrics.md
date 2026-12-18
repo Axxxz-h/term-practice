@@ -30,7 +30,7 @@
 python services/api/scripts/generate_perf_sample.py plan --output .superpowers/perf/requests.csv
 ```
 
-清单按三类课程均衡分配为 34/33/33，包含对应合成课程 JSON fixture 的路径、材料页数要求、31 题和 100 分蓝图字段。课程 JSON 是内容范围和题型的短 fixture，本身不代表 100 页输入。执行性能试验前，为每种课程准备一份约定内容的 100 页可读 PDF，将本机或测试存储中的路径填入 `material_artifact`，并保持 `material_pages=100`。汇总器会检查 PDF 恰好 100 页且每页都能提取到文字；没有独立 100 页 PDF 时，结果报告会拒绝生成。
+清单按三类课程均衡分配为 34/33/33，包含对应合成课程 JSON fixture 的路径、材料页数要求、31 题和 100 分蓝图字段。课程 JSON 是内容范围和题型的短 fixture。运行 `plan` 时，工具会在输出 CSV 同目录的 `materials/` 下生成三份自编 100 页可读 PDF，并将绝对路径写入 `material_artifact`；每页都由合成 fixture 文本组成，适合验证解析和工作负载，不代表真实课程质量样本。汇总器会再次检查 PDF 恰好 100 页且每页都能提取文字。若要评估真实课程内容质量，应另用获授权材料单独抽检，不能以这些合成 PDF 代替。
 
 按执行结果填写 `outcome`、`elapsed_seconds` 和 `manual_cancelled`：`outcome` 只能是 `success`、`failed`、`timeout`；失败或超时即使没有完整耗时也保留该行；成功必须填秒数；所有 `manual_cancelled` 必须为 `false`。
 

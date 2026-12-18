@@ -1,5 +1,6 @@
 import csv
 import json
+from pathlib import Path
 
 import pytest
 from reportlab.pdfgen.canvas import Canvas
@@ -12,6 +13,7 @@ def _write_fixture(path, category):
         json.dumps(
             {
                 "category": category,
+                "title": f"Synthetic {category} course",
                 "materials": [
                     {"units": [{"text": "synthetic source text"}, {"text": "second unit"}]}
                 ],
@@ -37,7 +39,9 @@ def test_manifest_balances_course_types_and_records_fixture_metadata(tmp_path, m
     assert len(rows) == 100
     assert {row["fixture_units"] for row in rows} == {"2"}
     assert {row["material_pages"] for row in rows} == {"100"}
-    assert {row["material_artifact"] for row in rows} == {""}
+    assert len({row["material_artifact"] for row in rows}) == 3
+    for artifact in {row["material_artifact"] for row in rows}:
+        assert generate_perf_sample.verify_material_pdf(Path(artifact)) == 100
     assert {row["blueprint_questions"] for row in rows} == {"31"}
 
 

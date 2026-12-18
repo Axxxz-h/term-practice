@@ -12,6 +12,10 @@ from pathlib import Path
 from uuid import uuid4
 
 from pypdf import PdfReader
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+from reportlab.pdfgen.canvas import Canvas
 
 COURSE_TYPES = ("concept", "calculation", "case")
 FIXTURE_ROOT = Path("services/api/tests/fixtures/courses")
@@ -45,6 +49,7 @@ def create_manifest(path: Path, count: int) -> dict[str, int]:
         course_type: read_fixture_metadata(FIXTURE_ROOT / f"{course_type}.json")
         for course_type in COURSE_TYPES
     }
+    material_paths = generate_performance_materials(path.parent / "materials")
     columns = [
         "request_id",
         "course_type",
@@ -71,7 +76,7 @@ def create_manifest(path: Path, count: int) -> dict[str, int]:
                         "course_type": course_type,
                         "fixture_path": str(FIXTURE_ROOT / f"{course_type}.json"),
                         **fixture_metadata[course_type],
-                        "material_artifact": "",
+                        "material_artifact": str(material_paths[course_type].resolve()),
                         "material_pages": 100,
                         "blueprint_questions": 31,
                         "blueprint_score": 100,
@@ -81,6 +86,65 @@ def create_manifest(path: Path, count: int) -> dict[str, int]:
                     }
                 )
     return counts
+
+
+def generate_performance_materials(output_dir: Path) -> dict[str, Path]:
+    """Create one deterministic, original, fully readable 100-page PDF per course type."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    font_name = "STSong-Light"
+    if font_name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(UnicodeCIDFont(font_name))
+
+    paths: dict[str, Path] = {}
+    for course_type in COURSE_TYPES:
+        fixture_path = FIXTURE_ROOT / f"{course_type}.json"
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+        category = fixture.get("category") if isinstance(fixture, dict) else None
+        materials = fixture.get("materials") if isinstance(fixture, dict) else None
+        source_texts = [
+            unit["text"]
+            for material in materials or []
+            if isinstance(material, dict) and isinstance(material.get("units"), list)
+            for unit in material["units"]
+            if isinstance(unit, dict) and isinstance(unit.get("text"), str)
+        ]
+        if category != course_type or not source_texts:
+            raise ValueError(f"无法从课程 fixture 生成性能 PDF：{fixture_path}。")
+
+        path = output_dir / f"{course_type}-100-pages.pdf"
+        pdf = Canvas(str(path), pagesize=A4, pageCompression=1)
+        page_width, page_height = A4
+        pdf.setTitle(f"{fixture['title']}：合成性能负载（100 页）")
+        pdf.setAuthor("期末练场自编性能夹具")
+        for page_number in range(1, 101):
+            page_lines = [
+                f"{fixture['title']}：自编性能材料",
+                f"第 {page_number} 页 / 共 100 页；本文件仅用于性能负载测试，不代表课程内容质量样本。",
+            ]
+            for paragraph_number in range(6):
+                source = source_texts[(page_number + paragraph_number) % len(source_texts)]
+                page_lines.extend(
+                    [
+                        f"本页第 {paragraph_number + 1} 段，复核材料中的定义、条件和适用范围。",
+                        f"材料摘录：{source}",
+                        "练习时应以材料中可核对的文字为依据；未给出的事实应记录为资料缺口。",
+                    ]
+                )
+
+            pdf.setFont(font_name, 10)
+            y = page_height - 42
+            for line in page_lines:
+                wrapped = [line[index : index + 32] for index in range(0, len(line), 32)] or [""]
+                for part in wrapped:
+                    pdf.drawString(40, y, part)
+                    y -= 15
+            pdf.setFont(font_name, 9)
+            pdf.drawRightString(page_width - 40, 24, str(page_number))
+            pdf.showPage()
+        pdf.save()
+        verify_material_pdf(path)
+        paths[course_type] = path
+    return paths
 
 
 def read_fixture_metadata(path: Path) -> dict[str, str | int]:

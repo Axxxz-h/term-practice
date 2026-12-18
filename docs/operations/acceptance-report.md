@@ -40,7 +40,7 @@
 - Playwright 全量：18 passed，覆盖 Chromium 与 Edge。
 - Next.js production build：通过。
 - Compose YAML 解析：通过。
-- 性能清单 CLI：100 条请求，课程类型按概念 34、计算 33、案例 33 分配。
+- 性能清单 CLI：100 条请求，课程类型按概念 34、计算 33、案例 33 分配；自动生成三份 100 页可读合成 PDF 并写入样本路径。
 - `git diff --check`：通过。
 
 本地适配器测试使用 httpx mock transport 验证 OpenAI-compatible 请求、返回 JSON 解析、HTTP/超时错误脱敏和错误证据拒绝。没有调用任何真实模型服务。
