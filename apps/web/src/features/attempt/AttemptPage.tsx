@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnswerInput } from "./AnswerInput";
 import { useAutosave, type AnswerValue } from "./useAutosave";
+import { ResultSummary } from "../results/ResultSummary";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -76,7 +77,7 @@ export function AttemptPage({ attemptId }: { attemptId: string }) {
 
   const answers = useMemo(() => new Map((attempt?.answers ?? []).map((item) => [item.question_id, item.answer])), [attempt?.answers]);
   if (!attempt) return <p role="status">正在加载作答页面…</p>;
-  if (submitted) return <section aria-labelledby="attempt-result-heading"><h3 id="attempt-result-heading">本次作答已结束</h3><p>{message || (attempt.timed_out ? "已到时，按服务器收到的答案结算。" : "已提交。")}</p></section>;
+  if (submitted) return <section aria-labelledby="attempt-result-heading"><h3 id="attempt-result-heading">本次作答已结束</h3><p>{message || (attempt.timed_out ? "已到时，按服务器收到的答案结算。" : "已提交。")}</p><ResultSummary attemptId={attemptId} /></section>;
 
   return <section aria-labelledby="attempt-heading">
     <h3 id="attempt-heading">开始作答</h3>

@@ -17,9 +17,11 @@ from app.domain import (  # noqa: F401
     focus,
     material,
     question,
+    review_item,
     source_chunk,
 )
 from app.main import create_app
+from app.repos.question_report_repo import QuestionReportRepository
 from app.services.exam_builder import ExamBuilder
 from app.services.model_provider import UnavailableModelProvider
 from tests.helpers import ASGITestClient
@@ -54,7 +56,9 @@ def app() -> Iterator:
     application.state.session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     application.state.model_provider = UnavailableModelProvider()
     application.state.exam_builder = ExamBuilder(
-        application.state.session_factory, lambda: application.state.model_provider
+        application.state.session_factory,
+        lambda: application.state.model_provider,
+        report_lookup=QuestionReportRepository(application.state.session_factory),
     )
     Base.metadata.create_all(engine)
     application.state.mailer = FakeMailer()

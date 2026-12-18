@@ -7,6 +7,8 @@ from app.api.routes.courses import router as courses_router
 from app.api.routes.exams import router as exams_router
 from app.api.routes.focus import router as focus_router
 from app.api.routes.materials import router as materials_router
+from app.api.routes.question_reports import router as question_reports_router
+from app.api.routes.reviews import router as reviews_router
 
 router = APIRouter()
 router.include_router(auth_router)
@@ -16,6 +18,8 @@ router.include_router(blueprints_router)
 router.include_router(focus_router)
 router.include_router(exams_router)
 router.include_router(attempts_router)
+router.include_router(reviews_router)
+router.include_router(question_reports_router)
 
 
 @router.get("/health", tags=["system"])

@@ -6,8 +6,8 @@ from sqlalchemy import engine_from_config, pool
 from app.core.database import Base
 from app.core.settings import Settings
 from app.domain import (  # noqa: F401
-    auth,
     attempt,
+    auth,
     blueprint,
     course,
     deletion,
@@ -15,6 +15,7 @@ from app.domain import (  # noqa: F401
     focus,
     material,
     question,
+    review_item,
     source_chunk,
 )
 

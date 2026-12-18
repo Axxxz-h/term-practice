@@ -17,10 +17,12 @@ from app.domain import (  # noqa: F401
     focus,
     material,
     question,
+    review_item,
     source_chunk,
 )
 from app.jobs.exam_queue import RedisExamQueue
 from app.jobs.material_queue import RedisMaterialQueue
+from app.repos.question_report_repo import QuestionReportRepository
 from app.services.email_service import EmailService
 from app.services.exam_builder import ExamBuilder
 from app.services.model_provider import FakeModelProvider, UnavailableModelProvider
@@ -53,7 +55,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         else FakeModelProvider()
     )
     application.state.exam_builder = ExamBuilder(
-        session_factory, lambda: application.state.model_provider
+        session_factory,
+        lambda: application.state.model_provider,
+        report_lookup=QuestionReportRepository(session_factory),
     )
     application.add_middleware(
         CORSMiddleware,

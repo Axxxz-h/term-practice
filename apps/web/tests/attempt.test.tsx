@@ -36,6 +36,7 @@ describe("attempt flow", () => {
         submitted = true;
         return { ok: true, json: async () => ({ timed_out: false, answered_count: 1, total_questions: 1 }) } as Response;
       }
+      if (url.endsWith("/result")) return { ok: true, json: async () => ({ total_awarded: "1", total_max: "1", scores: [], review_items: [] }) } as Response;
       throw new Error(`Unexpected request: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);

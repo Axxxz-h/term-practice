@@ -288,12 +288,12 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 
 **接口：** `grade_objective(question, answer) -> Score`；`create_review_items(attempt_id, rubric_feedback, self_checks, manual_marks) -> list[ReviewItem]`；`report_question(user_id, question_id, exclude_from_attempt_score) -> ReportStatus`。
 
-- [ ] 写客观题失败测试：单选/判断全错零分；多选少选/错选零分；数值题单位和容差匹配；不可靠填空使用量表。
-- [ ] 写 AI 评分服务不可用测试：答案保留、显示待复核、自勾/手动标记才创建复习项，不默认全对/全错。
-- [ ] 实现客观评分、主观参考得分/自评分分栏保存和逐项采分记录。
-- [ ] 实现举报题暂停进入新卷；本卷参考分仅按学生选择排除；原始作答与成绩快照仍可查。
-- [ ] 写来源跳转和版本回链测试，验证修改材料后旧试卷/旧答案不变。
-- [ ] 运行 `pytest services/api/tests/unit/test_grading_rules.py services/api/tests/integration/test_review_fallback.py -q`，完成 A08/A09/A14/A16。
+- [x] 写客观题失败测试：单选/判断全错零分；多选少选/错选零分；数值题单位和容差匹配；不可靠填空使用量表。
+- [x] 写 AI 评分服务不可用测试：答案保留、显示待复核、自勾/手动标记才创建复习项，不默认全对/全错。
+- [x] 实现客观评分、主观参考得分/自评分分栏保存和逐项采分记录。
+- [x] 实现举报题暂停进入新卷；本卷参考分仅按学生选择排除；原始作答与成绩快照仍可查。
+- [x] 写来源跳转和版本回链测试，验证修改材料后旧试卷/旧答案不变。
+- [x] 运行 `pytest services/api/tests/unit/test_grading_rules.py services/api/tests/integration/test_review_fallback.py -q`，完成 A08/A09/A14/A16。
 
 ## Task 9: 分层删除、24 小时清理与隔离验证
 
