@@ -25,7 +25,7 @@ from app.jobs.material_queue import RedisMaterialQueue
 from app.repos.question_report_repo import QuestionReportRepository
 from app.services.email_service import EmailService
 from app.services.exam_builder import ExamBuilder
-from app.services.model_provider import FakeModelProvider, UnavailableModelProvider
+from app.services.model_provider_factory import create_model_provider
 from app.services.object_store import S3ObjectStore
 
 
@@ -38,8 +38,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        yield
-        engine.dispose()
+        try:
+            yield
+        finally:
+            close_provider = getattr(application.state.model_provider, "close", None)
+            if callable(close_provider):
+                close_provider()
+            engine.dispose()
 
     application = FastAPI(title=configured.app_name, lifespan=lifespan)
     application.state.settings = configured
@@ -49,22 +54,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.object_store = S3ObjectStore(configured)
     application.state.material_queue = RedisMaterialQueue(configured.redis_url)
     application.state.exam_queue = RedisExamQueue(configured.redis_url)
-    application.state.model_provider = (
-        UnavailableModelProvider()
-        if configured.environment.strip().lower() in {"production", "prod"}
-        else FakeModelProvider()
-    )
+    application.state.model_provider = create_model_provider(configured)
     application.state.exam_builder = ExamBuilder(
         session_factory,
         lambda: application.state.model_provider,
         report_lookup=QuestionReportRepository(session_factory),
+        question_timeout_seconds=configured.model_timeout_seconds,
     )
     application.add_middleware(
         CORSMiddleware,
         allow_origins=[configured.web_origin],
         allow_credentials=True,
         allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["Content-Type", "Idempotency-Key"],
+        allow_headers=["Content-Type", "Idempotency-Key", "X-Model-Data-Consent"],
     )
     application.include_router(router)
     return application

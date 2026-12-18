@@ -21,3 +21,13 @@ The current MVP has no external vector store, so its vector cleanup adapter is a
 ## 24-hour deadline
 
 At 23 hours, the worker records a warning with the deletion ID and `sla_warning_23h`. At 24 hours, it records `sla_breach_24h`, marks the request overdue, and leaves the purge eligible for retry. The authenticated status endpoint reports `sla_breached: true`. Check worker health, the last incomplete stage, and the corresponding object-store, queue, vector-store, or database dependency; restore the dependency and let the sweeper retry. A later successful purge changes the overall status to `complete` while retaining the breach timestamp for audit.
+
+## Configure the question-generation model
+
+Development defaults to the deterministic fake provider. Production must use an OpenAI Chat Completions-compatible endpoint and must set `MODEL_PROVIDER=openai-compatible`, `MODEL_BASE_URL`, `MODEL_API_KEY`, and `MODEL_NAME`. Use a secret manager for the key; never place it in source control, browser settings, issue reports, or logs. The API and worker read the same environment configuration. The endpoint must use HTTPS; only localhost may use HTTP during development.
+
+Set `MODEL_PROVIDER_LABEL` to a student-readable provider name and `MODEL_DATA_EXTERNAL=true` when selected course excerpts leave the school's controlled environment. Before file selection, the web app displays that related excerpts will be sent during question generation and requires acknowledgement; the upload API enforces the same policy version. `GET /api/config/data-processing` exposes only this disclosure state and label, never the endpoint or key. Mark `MODEL_DATA_EXTERNAL=false` only when the configured endpoint is controlled by the deploying organization and no excerpts are transferred to an external service.
+
+The adapter sends only the selected evidence excerpts and question configuration, requests JSON output, validates every returned evidence ID against the selected course evidence, and leaves the exam validator as the final check. It does not log prompts or provider response bodies. HTTP failures are converted to safe error messages; the builder performs one initial request and at most two targeted retries per question. The adapter does not make hidden retries.
+
+Production startup rejects the fake/unavailable provider, missing key or model, weak session secrets, and non-HTTPS remote endpoints. The real provider is not contacted by the automated test suite; use an explicitly approved synthetic course and provider account for a live quality or performance run.

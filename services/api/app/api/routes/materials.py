@@ -1,6 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
@@ -104,9 +114,20 @@ def upload_material(
     user: Annotated[UserPrincipal, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
     file: Annotated[UploadFile, File()],
+    model_data_consent: Annotated[str | None, Header(alias="X-Model-Data-Consent")] = None,
 ) -> dict:
     service = _service(request, db)
     try:
+        settings = request.app.state.settings
+        if (
+            settings.model_provider == "openai-compatible"
+            and settings.model_data_external
+            and model_data_consent != "model-processing-v1"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_428_PRECONDITION_REQUIRED,
+                detail="上传前请确认已阅读外部模型材料处理说明。",
+            )
         service.require_course(user.id, course_id)
         service.clean_filename(file.filename or "")
         content = file.file.read(request.app.state.settings.material_max_file_bytes + 1)

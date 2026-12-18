@@ -121,7 +121,13 @@ def test_password_reset_consumes_token_and_revokes_existing_sessions(app, client
 
 def test_production_session_cookie_is_secure(app) -> None:
     settings = app.state.settings.model_copy(
-        update={"environment": "production", "session_secret": "production-secret-long-enough-123456789"}
+        update={
+            "environment": "production",
+            "session_secret": "production-secret-long-enough-123456789",
+            "model_provider": "openai-compatible",
+            "model_api_key": "provider-token-for-test-only",
+            "model_name": "test-model",
+        }
     )
     from app.main import create_app
 

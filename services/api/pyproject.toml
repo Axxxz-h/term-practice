@@ -2,10 +2,10 @@
 name = "term-practice-api"
 version = "0.1.0"
 requires-python = ">=3.12,<3.15"
-dependencies = ["alembic>=1.14,<2", "argon2-cffi>=23.1,<26", "boto3>=1.35,<2", "email-validator>=2.2,<3", "fastapi>=0.115,<1", "psycopg[binary]>=3.2,<4", "pydantic-settings>=2.7,<3", "python-docx>=1.1,<2", "python-multipart>=0.0.20,<1", "python-pptx>=1.0.2,<2", "pypdf>=5.1,<7", "redis>=5.2,<7", "sqlalchemy>=2,<3", "uvicorn[standard]>=0.34,<1"]
+dependencies = ["alembic>=1.14,<2", "argon2-cffi>=23.1,<26", "boto3>=1.35,<2", "email-validator>=2.2,<3", "fastapi>=0.115,<1", "httpx>=0.28,<1", "psycopg[binary]>=3.2,<4", "pydantic-settings>=2.7,<3", "python-docx>=1.1,<2", "python-multipart>=0.0.20,<1", "python-pptx>=1.0.2,<2", "pypdf>=5.1,<7", "redis>=5.2,<7", "sqlalchemy>=2,<3", "uvicorn[standard]>=0.34,<1"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3,<9", "httpx>=0.28,<1", "reportlab>=4.2,<5", "ruff>=0.9,<1"]
+dev = ["pytest>=8.3,<9", "reportlab>=4.2,<5", "ruff>=0.9,<1"]
 
 [build-system]
 requires = ["setuptools>=68"]

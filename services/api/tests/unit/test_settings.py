@@ -18,6 +18,9 @@ def test_production_accepts_a_long_session_secret() -> None:
     settings = Settings(
         environment="production",
         session_secret="safe-production-session-secret-32chars",
+        model_provider="openai-compatible",
+        model_api_key="provider-token-for-test-only",
+        model_name="test-model",
     )
 
     settings.validate_for_startup()
@@ -28,3 +31,46 @@ def test_production_rejects_a_whitespace_only_session_secret() -> None:
 
     with pytest.raises(ValueError, match="SESSION_SECRET"):
         settings.validate_for_startup()
+
+
+def test_production_requires_an_explicit_live_model_provider() -> None:
+    settings = Settings(
+        environment="production",
+        session_secret="safe-production-session-secret-32chars",
+    )
+
+    with pytest.raises(ValueError, match="MODEL_PROVIDER"):
+        settings.validate_for_startup()
+
+
+def test_external_model_provider_requires_key_and_model_in_production() -> None:
+    settings = Settings(
+        environment="production",
+        session_secret="safe-production-session-secret-32chars",
+        model_provider="openai-compatible",
+        model_name="test-model",
+    )
+
+    with pytest.raises(ValueError, match="MODEL_API_KEY") as error:
+        settings.validate_for_startup()
+
+    assert "provider-token" not in str(error.value)
+
+
+def test_model_endpoint_requires_https_except_for_localhost() -> None:
+    remote_http = Settings(
+        model_provider="openai-compatible",
+        model_base_url="http://model.example/v1",
+        model_api_key="dev-token",
+        model_name="test-model",
+    )
+    local_http = Settings(
+        model_provider="openai-compatible",
+        model_base_url="http://localhost:11434/v1",
+        model_api_key="local-token",
+        model_name="local-model",
+    )
+
+    with pytest.raises(ValueError, match="HTTPS"):
+        remote_http.validate_for_startup()
+    local_http.validate_for_startup()

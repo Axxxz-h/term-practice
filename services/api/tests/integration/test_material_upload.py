@@ -66,6 +66,41 @@ def test_upload_queues_private_material_and_exposes_parse_state(app, client) -> 
     assert client.get(f"/api/materials/{material['id']}").json()["coverage"]["total_units"] == 0
 
 
+def test_external_model_data_processing_is_publicly_disclosed_and_upload_requires_consent(
+    app, client
+) -> None:
+    app.state.settings.model_provider = "openai-compatible"
+    app.state.settings.model_api_key = "provider-secret-must-not-be-public"
+    app.state.settings.model_name = "test-model"
+    app.state.settings.model_provider_label = "校方配置的模型服务"
+    app.state.settings.model_data_external = True
+    app.state.object_store = FakeObjectStore()
+    app.state.material_queue = FakeTaskQueue()
+    register_and_login(client, app, "external-model-consent@example.com")
+    course_id = _create_course(client)
+
+    policy = client.get("/api/config/data-processing")
+    assert policy.status_code == 200
+    assert policy.json() == {
+        "external_model_processing": True,
+        "provider_label": "校方配置的模型服务",
+        "notice_version": "model-processing-v1",
+    }
+    assert "provider-secret-must-not-be-public" not in policy.text
+
+    missing_consent = _upload(client, course_id)
+    assert missing_consent.status_code == 428
+    assert not app.state.object_store.objects
+    assert not app.state.material_queue.material_ids
+
+    accepted = client.post(
+        f"/api/courses/{course_id}/materials",
+        headers={"X-Model-Data-Consent": "model-processing-v1"},
+        files={"file": ("week-1.pdf", b"%PDF fake", "application/pdf")},
+    )
+    assert accepted.status_code == 202
+
+
 def test_other_user_cannot_read_or_retry_material(app, client) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()

@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from app.api.routes.attempts import router as attempts_router
 from app.api.routes.auth import router as auth_router
@@ -22,6 +22,17 @@ router.include_router(exams_router)
 router.include_router(attempts_router)
 router.include_router(reviews_router)
 router.include_router(question_reports_router)
+
+
+@router.get("/api/config/data-processing", tags=["system"])
+def data_processing_config(request: Request) -> dict[str, str | bool | None]:
+    settings = request.app.state.settings
+    external = settings.model_provider == "openai-compatible" and settings.model_data_external
+    return {
+        "external_model_processing": external,
+        "provider_label": settings.model_provider_label if external else None,
+        "notice_version": "model-processing-v1",
+    }
 
 
 @router.get("/health", tags=["system"])

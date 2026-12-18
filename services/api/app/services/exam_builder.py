@@ -40,7 +40,42 @@ QUESTION_SCHEMA: dict[str, Any] = {
         "evidence_ids",
         "answer_evidence_ids",
         "explanation_evidence_ids",
+        "options",
+        "rubric",
     ],
+    "properties": {
+        "type_name": {"type": "string"},
+        "control": {"type": "string"},
+        "text": {"type": "string"},
+        "points": {"type": ["string", "number"]},
+        "difficulty": {"type": "string"},
+        "answer": {
+            "anyOf": [
+                {"type": "string"},
+                {"type": "number"},
+                {"type": "boolean"},
+                {"type": "array", "items": {"type": "string"}},
+            ]
+        },
+        "explanation": {"type": "string"},
+        "focus_id": {"type": ["string", "null"]},
+        "evidence_ids": {"type": "array", "items": {"type": "string"}},
+        "answer_evidence_ids": {"type": "array", "items": {"type": "string"}},
+        "explanation_evidence_ids": {"type": "array", "items": {"type": "string"}},
+        "options": {"type": "array", "items": {"type": "string"}},
+        "rubric": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name", "points"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "points": {"type": ["string", "number"]},
+                },
+                "additionalProperties": False,
+            },
+        },
+    },
     "additionalProperties": False,
 }
 

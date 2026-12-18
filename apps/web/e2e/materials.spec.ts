@@ -79,6 +79,9 @@ const scanDetail = {
 
 async function openCourseList(page: Page) {
   await page.route("**/api/courses", (route) => route.fulfill({ json: [course] }));
+  await page.route("**/api/config/data-processing", (route) => route.fulfill({
+    json: { external_model_processing: false, provider_label: null, notice_version: "model-processing-v1" },
+  }));
   await page.goto("/");
 }
 

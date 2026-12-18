@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MaterialUpload } from "../src/features/materials/MaterialUpload";
 import { MaterialDeleteDialog } from "../src/features/materials/MaterialDeleteDialog";
@@ -26,13 +26,20 @@ const material: Material = {
   },
 };
 
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
 describe("material import and review", () => {
   it("uploads selected files with session credentials and reports queued state", async () => {
     const onUploaded = vi.fn();
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => material,
-    });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ external_model_processing: false, provider_label: null, notice_version: "model-processing-v1" }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => material });
     vi.stubGlobal("fetch", fetchMock);
     render(<MaterialUpload courseId="course-1" onUploaded={onUploaded} />);
     const file = new File(["%PDF"], "week-1.pdf", { type: "application/pdf" });
@@ -47,6 +54,39 @@ describe("material import and review", () => {
       expect.objectContaining({ method: "POST", credentials: "include" }),
     );
     expect(screen.getByRole("status").textContent).toContain("已接收");
+  });
+
+  it("requires consent before upload when course excerpts go to an external model", async () => {
+    const onUploaded = vi.fn();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          external_model_processing: true,
+          provider_label: "校方配置的模型服务",
+          notice_version: "model-processing-v1",
+        }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => material });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<MaterialUpload courseId="course-1" onUploaded={onUploaded} />);
+    const fileInput = await screen.findByLabelText("选择课件文件") as HTMLInputElement;
+    expect(fileInput.disabled).toBe(true);
+    expect(screen.getByText(/发送给 校方配置的模型服务/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(fileInput.disabled).toBe(false);
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["source"], "week-1.pdf", { type: "application/pdf" })] },
+    });
+
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledWith(material));
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "http://localhost:8000/api/courses/course-1/materials",
+      expect.objectContaining({
+        headers: { "X-Model-Data-Consent": "model-processing-v1" },
+      }),
+    );
   });
 
   it("shows readable coverage gaps and lets the student retry failed work", async () => {

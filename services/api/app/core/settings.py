@@ -1,4 +1,6 @@
 from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -29,12 +31,57 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = 43200
     email_verification_ttl_seconds: int = 86400
     password_reset_ttl_seconds: int = 1800
+    model_provider: Literal["fake", "unavailable", "openai-compatible"] = "fake"
+    model_base_url: str = "https://api.openai.com/v1"
+    model_api_key: str = ""
+    model_name: str = ""
+    model_provider_label: str = "管理员配置的模型服务"
+    model_data_external: bool = True
+    model_timeout_seconds: float = 120
+    model_connect_timeout_seconds: float = 10
 
     model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", env_file_encoding="utf-8", extra="ignore")
 
     def validate_for_startup(self) -> None:
+        if self.model_timeout_seconds <= 0 or self.model_timeout_seconds > 120:
+            raise ValueError("MODEL_TIMEOUT_SECONDS must be between 0 and 120")
+        if self.model_connect_timeout_seconds <= 0 or self.model_connect_timeout_seconds > 10:
+            raise ValueError("MODEL_CONNECT_TIMEOUT_SECONDS must be between 0 and 10")
+        if self.model_provider == "openai-compatible":
+            self._validate_model_endpoint()
+            if self.model_data_external and not self.model_provider_label.strip():
+                raise ValueError("MODEL_PROVIDER_LABEL is required when model excerpts leave this service")
         if self.environment.strip().lower() in {"production", "prod"}:
             weak = {"local-development-only-change-me", "", "changeme"}
             secret = self.session_secret.strip()
             if secret.lower() in weak or len(secret) < 32:
                 raise ValueError("SESSION_SECRET must be at least 32 characters in production")
+            if self.model_provider != "openai-compatible":
+                raise ValueError("MODEL_PROVIDER must be openai-compatible in production")
+            if not self.model_api_key.strip():
+                raise ValueError("MODEL_API_KEY is required for the production model provider")
+            if not self.model_name.strip():
+                raise ValueError("MODEL_NAME is required for the production model provider")
+
+    def _validate_model_endpoint(self) -> None:
+        endpoint = self.model_base_url.strip()
+        try:
+            parts = urlsplit(endpoint)
+            valid = (
+                parts.scheme in {"https", "http"}
+                and bool(parts.hostname)
+                and not parts.username
+                and not parts.password
+                and not parts.query
+                and not parts.fragment
+            )
+            local_http = parts.scheme == "http" and parts.hostname in {
+                "localhost",
+                "127.0.0.1",
+                "::1",
+            }
+        except ValueError:
+            valid = False
+            local_http = False
+        if not valid or (parts.scheme != "https" and not local_http):
+            raise ValueError("MODEL_BASE_URL must use HTTPS; HTTP is allowed only for localhost")

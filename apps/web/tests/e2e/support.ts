@@ -12,6 +12,9 @@ export async function openAttempt(
   await page.route("**/api/courses", (route) => route.fulfill({
     json: [{ id: "course-1", name: "通识课", created_at: 1 }],
   }));
+  await page.route("**/api/config/data-processing", (route) => route.fulfill({
+    json: { external_model_processing: false, provider_label: null, notice_version: "model-processing-v1" },
+  }));
   await page.route("**/api/courses/course-1/blueprints/latest", (route) => route.fulfill({
     json: {
       id: "blueprint-1",

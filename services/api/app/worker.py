@@ -23,7 +23,7 @@ from app.jobs.material_queue import RedisMaterialQueue
 from app.jobs.parse_material import run_material_job
 from app.repos.question_report_repo import QuestionReportRepository
 from app.services.exam_builder import ExamBuilder
-from app.services.model_provider import FakeModelProvider, UnavailableModelProvider
+from app.services.model_provider_factory import create_model_provider
 from app.services.object_store import S3ObjectStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -163,6 +163,7 @@ def run_exam_once(
 
 def run_worker() -> None:
     settings = Settings()
+    settings.validate_for_startup()
     engine = create_database_engine(settings.database_url)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     queue = RedisMaterialQueue(settings.redis_url)
@@ -170,15 +171,12 @@ def run_worker() -> None:
     queue.client.ping()
     exam_queue.client.ping()
     object_store = S3ObjectStore(settings)
-    exam_provider = (
-        UnavailableModelProvider()
-        if settings.environment.strip().lower() in {"production", "prod"}
-        else FakeModelProvider()
-    )
+    exam_provider = create_model_provider(settings)
     exam_builder = ExamBuilder(
         session_factory,
         exam_provider,
         report_lookup=QuestionReportRepository(session_factory),
+        question_timeout_seconds=settings.model_timeout_seconds,
     )
     consumer = f"{socket.gethostname()}-{os.getpid()}"
     queue.ensure_group()
@@ -208,6 +206,9 @@ def run_worker() -> None:
     finally:
         queue.close()
         exam_queue.close()
+        close_provider = getattr(exam_provider, "close", None)
+        if callable(close_provider):
+            close_provider()
         engine.dispose()
 
 
