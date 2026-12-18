@@ -18,7 +18,7 @@
 | A10 | `full_loop.spec.ts`；自动保存与结果页 Web 单测 | 通过 |
 | A11 | 删除后试卷/作答立即撤权集成验收 | 通过 |
 | A12 | 课程隔离与作答所有者隔离集成验收 | 通过 |
-| A13 | 服务端到期冻结答案集成验收；浏览器离线草稿重连后只作复盘 | 通过 |
+| A13 | 服务端到期冻结答案集成验收；浏览器断网刷新后仍按服务端截止时间倒计时，离线草稿重连后只作复盘 | 通过 |
 | A14 | 举报题、排除本次参考分、保留答题记录集成验收；浏览器举报流程 | 通过 |
 | A15 | 解析超时恢复、组卷取消与迟到响应丢弃集成验收；解析重试浏览器场景 | 通过 |
 | A16 | 多选严格匹配、数值单位和容差判分测试 | 通过 |
@@ -38,7 +38,7 @@
 - SQLite 上执行 Alembic `upgrade head`：通过，升级至 `0009_model_processing_consent`。
 - Web 单测：8 个文件、20 tests passed。
 - TypeScript `tsc --noEmit`：通过。
-- Playwright 全量：18 passed，覆盖 Chromium 与 Edge。
+- Playwright 全量：18 passed，覆盖 Chromium 与 Edge；其中 `attempt-expiry.spec.ts` 验证刷新后倒计时按服务端时间与固定截止时间继续，不因页面重载而重置。
 - Next.js production build：通过。
 - Compose YAML 解析：通过。
 - 性能清单 CLI：100 条请求，课程类型按概念 34、计算 33、案例 33 分配；自动生成三份 100 页可读合成 PDF 并写入样本路径。

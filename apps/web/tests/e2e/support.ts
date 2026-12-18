@@ -8,6 +8,8 @@ export async function openAttempt(
   let savedAnswer: string | null = null;
   let submitted = false;
   let serverTimedOut = false;
+  let serverTime = 100;
+  const deadlineAt = options.timerSeconds ? serverTime + options.timerSeconds : null;
 
   await page.route("**/api/courses", (route) => route.fulfill({
     json: [{ id: "course-1", name: "通识课", created_at: 1 }],
@@ -81,8 +83,8 @@ export async function openAttempt(
     json: {
       id: "attempt-1",
       status: submitted ? "submitted" : "in_progress",
-      deadline_at: options.timerSeconds ? 100 + options.timerSeconds : null,
-      server_time: 100,
+      deadline_at: deadlineAt,
+      server_time: serverTime,
       timed_out: serverTimedOut,
       answers: savedAnswer === null ? [] : [{ question_id: "question-1", answer: savedAnswer, version: 1 }],
       questions: [{
@@ -123,6 +125,12 @@ export async function openAttempt(
     },
     getSavedAnswer() {
       return savedAnswer;
+    },
+    getDeadlineAt() {
+      return deadlineAt;
+    },
+    advanceServerClock(seconds: number) {
+      serverTime += seconds;
     },
   };
 }
