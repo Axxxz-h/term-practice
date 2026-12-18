@@ -33,8 +33,9 @@
 
 - `pytest services/api/tests/acceptance -q`：23 passed。
 - 后端全量 `pytest -q`：137 passed。
-- 后端全量 `pytest -q`（含模型适配器和上传处理告知校验）：150 passed。
+- 后端全量 `pytest -q`（含模型适配器、上传同意留存和组卷时的同意校验）：152 passed。
 - Ruff `check app tests scripts`：通过。
+- SQLite 上执行 Alembic `upgrade head`：通过，升级至 `0009_model_processing_consent`。
 - Web 单测：8 个文件、20 tests passed。
 - TypeScript `tsc --noEmit`：通过。
 - Playwright 全量：18 passed，覆盖 Chromium 与 Edge。

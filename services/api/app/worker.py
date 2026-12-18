@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from app.core.database import create_database_engine
-from app.core.settings import Settings
+from app.core.settings import Settings, current_model_processing_notice_version
 from app.domain.exam import ExamBuildJob
 from app.domain.material import Material, MaterialParseJob
 from app.jobs.build_exam import run_exam_build_job
@@ -177,6 +177,11 @@ def run_worker() -> None:
         exam_provider,
         report_lookup=QuestionReportRepository(session_factory),
         question_timeout_seconds=settings.model_timeout_seconds,
+        model_data_external=(
+            settings.model_provider == "openai-compatible" and settings.model_data_external
+        ),
+        model_provider_label=settings.model_provider_label,
+        model_processing_notice_version=current_model_processing_notice_version(settings),
     )
     consumer = f"{socket.gethostname()}-{os.getpid()}"
     queue.ensure_group()

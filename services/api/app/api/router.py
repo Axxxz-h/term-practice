@@ -10,6 +10,7 @@ from app.api.routes.focus import router as focus_router
 from app.api.routes.materials import router as materials_router
 from app.api.routes.question_reports import router as question_reports_router
 from app.api.routes.reviews import router as reviews_router
+from app.core.settings import current_model_processing_notice_version
 
 router = APIRouter()
 router.include_router(auth_router)
@@ -31,7 +32,7 @@ def data_processing_config(request: Request) -> dict[str, str | bool | None]:
     return {
         "external_model_processing": external,
         "provider_label": settings.model_provider_label if external else None,
-        "notice_version": "model-processing-v1",
+        "notice_version": current_model_processing_notice_version(settings),
     }
 
 

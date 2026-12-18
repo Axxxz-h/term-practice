@@ -1,6 +1,6 @@
 import pytest
 
-from app.core.settings import Settings
+from app.core.settings import Settings, current_model_processing_notice_version
 
 
 def test_production_rejects_weak_session_secret_without_echoing_it() -> None:
@@ -74,3 +74,24 @@ def test_model_endpoint_requires_https_except_for_localhost() -> None:
     with pytest.raises(ValueError, match="HTTPS"):
         remote_http.validate_for_startup()
     local_http.validate_for_startup()
+
+
+def test_model_processing_notice_version_tracks_displayed_recipient_and_model_target() -> None:
+    original = Settings(
+        model_provider="openai-compatible",
+        model_base_url="https://provider.example/v1",
+        model_name="exam-model-v1",
+        model_provider_label="校方配置的模型服务",
+    )
+    original_version = current_model_processing_notice_version(original)
+
+    assert current_model_processing_notice_version(original) == original_version
+    assert current_model_processing_notice_version(
+        original.model_copy(update={"model_provider_label": "新服务商"})
+    ) != original_version
+    assert current_model_processing_notice_version(
+        original.model_copy(update={"model_base_url": "https://other.example/v1"})
+    ) != original_version
+    assert current_model_processing_notice_version(
+        original.model_copy(update={"model_name": "exam-model-v2"})
+    ) != original_version

@@ -63,6 +63,9 @@ class MaterialService:
         course_id: str,
         filename: str,
         content: bytes,
+        model_processing_provider_label: str | None = None,
+        model_processing_notice_version: str | None = None,
+        model_processing_consented_at: int | None = None,
     ) -> Material:
         name, normalized_name, file_format = self.clean_filename(filename)
         size = len(content)
@@ -110,6 +113,9 @@ class MaterialService:
             version=latest_version + 1,
             is_current=True,
             status="queued",
+            model_processing_provider_label=model_processing_provider_label,
+            model_processing_notice_version=model_processing_notice_version,
+            model_processing_consented_at=model_processing_consented_at,
             created_at=now,
             updated_at=now,
         )

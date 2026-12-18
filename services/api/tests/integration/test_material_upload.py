@@ -81,11 +81,9 @@ def test_external_model_data_processing_is_publicly_disclosed_and_upload_require
 
     policy = client.get("/api/config/data-processing")
     assert policy.status_code == 200
-    assert policy.json() == {
-        "external_model_processing": True,
-        "provider_label": "校方配置的模型服务",
-        "notice_version": "model-processing-v1",
-    }
+    assert policy.json()["external_model_processing"] is True
+    assert policy.json()["provider_label"] == "校方配置的模型服务"
+    assert policy.json()["notice_version"].startswith("model-processing-v1-")
     assert "provider-secret-must-not-be-public" not in policy.text
 
     missing_consent = _upload(client, course_id)
@@ -93,12 +91,36 @@ def test_external_model_data_processing_is_publicly_disclosed_and_upload_require
     assert not app.state.object_store.objects
     assert not app.state.material_queue.material_ids
 
+    stale_notice_upload = client.post(
+        f"/api/courses/{course_id}/materials",
+        headers={"X-Model-Data-Consent": policy.json()["notice_version"]},
+        files={"file": ("week-1.pdf", b"%PDF stale notice", "application/pdf")},
+    )
+    assert stale_notice_upload.status_code == 202
+
+    app.state.settings.model_provider_label = "更新后的模型服务"
+    app.state.settings.model_base_url = "https://new-provider.example/v1"
+    current_policy = client.get("/api/config/data-processing")
+    assert current_policy.json()["notice_version"] != policy.json()["notice_version"]
+
+    stale_consent = client.post(
+        f"/api/courses/{course_id}/materials",
+        headers={"X-Model-Data-Consent": policy.json()["notice_version"]},
+        files={"file": ("stale.pdf", b"%PDF stale", "application/pdf")},
+    )
+    assert stale_consent.status_code == 428
+
     accepted = client.post(
         f"/api/courses/{course_id}/materials",
-        headers={"X-Model-Data-Consent": "model-processing-v1"},
+        headers={"X-Model-Data-Consent": current_policy.json()["notice_version"]},
         files={"file": ("week-1.pdf", b"%PDF fake", "application/pdf")},
     )
     assert accepted.status_code == 202
+    with app.state.session_factory() as db:
+        material = db.get(Material, accepted.json()["id"])
+        assert material.model_processing_provider_label == "更新后的模型服务"
+        assert material.model_processing_notice_version == current_policy.json()["notice_version"]
+        assert material.model_processing_consented_at is not None
 
 
 def test_other_user_cannot_read_or_retry_material(app, client) -> None:

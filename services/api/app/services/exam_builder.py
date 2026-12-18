@@ -9,6 +9,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
+from app.core.settings import MODEL_PROCESSING_NOTICE_VERSION
 from app.domain.blueprint import BlueprintVersion, allocate_difficulty
 from app.domain.course import Course
 from app.domain.exam import Exam as ExamRecord
@@ -93,11 +94,25 @@ class ExamBuilder:
         model_provider: ModelProvider | Callable[[], ModelProvider],
         report_lookup: QuestionReportLookup | None = None,
         question_timeout_seconds: float = 120,
+        model_data_external: bool = False,
+        model_provider_label: str = "",
+        model_processing_notice_version: str = MODEL_PROCESSING_NOTICE_VERSION,
     ) -> None:
         self.session_factory = session_factory
         self.model_provider = model_provider
         self.report_lookup = report_lookup or EmptyQuestionReportLookup()
         self.question_timeout_seconds = question_timeout_seconds
+        self.model_data_external = model_data_external
+        self.model_provider_label = model_provider_label.strip()
+        self.model_processing_notice_version = model_processing_notice_version
+
+    def _materials_have_current_consent(self, materials: list[Material]) -> bool:
+        return all(
+            material.model_processing_provider_label == self.model_provider_label
+            and material.model_processing_notice_version == self.model_processing_notice_version
+            and material.model_processing_consented_at is not None
+            for material in materials
+        )
 
     def create_job(
         self,
@@ -127,6 +142,22 @@ class ExamBuilder:
                 or existing.material_version_ids != material_version_ids
             ):
                 raise ExamBuildError(409, "同一幂等键已用于不同的组卷配置。")
+            if self.model_data_external:
+                existing_materials = list(
+                    db.scalars(
+                        select(Material).where(
+                            Material.id.in_(existing.material_version_ids),
+                            Material.course_id == course_id,
+                            Material.user_id == user_id,
+                        )
+                    )
+                )
+                if not self._materials_have_current_consent(existing_materials) or len(
+                    existing_materials
+                ) != len(set(existing.material_version_ids)):
+                    raise ExamBuildError(
+                        428, "请重新上传材料并确认当前的外部模型处理说明。"
+                    )
             return existing, False
 
         blueprint = db.scalar(
@@ -164,6 +195,8 @@ class ExamBuilder:
         )
         if len(materials) != len(requested_ids):
             raise ExamBuildError(404, "有材料版本不属于当前课程。")
+        if self.model_data_external and not self._materials_have_current_consent(materials):
+            raise ExamBuildError(428, "请重新上传材料并确认当前的外部模型处理说明。")
         if not requested_ids or set(requested_ids) != set(confirmed["material_version_ids"]):
             raise ExamBuildError(409, "组卷材料必须与已确认重点使用的材料版本一致。")
         total_questions = sum(
@@ -408,6 +441,21 @@ class ExamBuilder:
             )
             if course is None or blueprint_record is None or focus_version is None:
                 return None
+            if self.model_data_external:
+                consented_materials = list(
+                    db.scalars(
+                        select(Material).where(
+                            Material.id.in_(job.material_version_ids),
+                            Material.course_id == job.course_id,
+                            Material.user_id == job.user_id,
+                        )
+                    )
+                )
+                if (
+                    len(consented_materials) != len(set(job.material_version_ids))
+                    or not self._materials_have_current_consent(consented_materials)
+                ):
+                    return None
             if focus_version.blueprint_version_id != blueprint_record.id:
                 return None
             points = job.focus_snapshot.get("points", [])

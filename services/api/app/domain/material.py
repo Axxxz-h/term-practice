@@ -29,6 +29,9 @@ class Material(Base):
     parsed_units: Mapped[int] = mapped_column(Integer, default=0)
     needs_confirmation_units: Mapped[int] = mapped_column(Integer, default=0)
     failed_units: Mapped[int] = mapped_column(Integer, default=0)
+    model_processing_provider_label: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    model_processing_notice_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model_processing_consented_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[int] = mapped_column(Integer)
     updated_at: Mapped[int] = mapped_column(Integer)
 

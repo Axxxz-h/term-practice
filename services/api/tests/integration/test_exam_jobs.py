@@ -132,6 +132,33 @@ def test_same_generation_key_returns_one_durable_exam_job(client, app):
     assert len(queue.job_ids) == 1
 
 
+def test_external_model_requires_current_consent_for_new_and_replayed_jobs(client, app):
+    _, course, material_id, blueprint, focus = prepare_course(
+        client, app, "exam-model-consent@example.edu"
+    )
+    app.state.exam_queue = FakeExamQueue()
+
+    old_job = request_exam(
+        client, course, material_id, blueprint, focus, "before-provider-change"
+    )
+    assert old_job.status_code == 202
+
+    builder = app.state.exam_builder
+    builder.model_data_external = True
+    builder.model_provider_label = "校方配置的模型服务"
+
+    replay = request_exam(client, course, material_id, blueprint, focus, "before-provider-change")
+    new_job = request_exam(client, course, material_id, blueprint, focus, "after-provider-change")
+    provider = FakeModelProvider()
+    app.state.model_provider = provider
+    already_queued = builder.build(old_job.json()["id"])
+
+    assert replay.status_code == 428
+    assert new_job.status_code == 428
+    assert already_queued["status"] == "failed"
+    assert provider.calls == []
+
+
 def test_cancelled_build_is_terminal_and_late_provider_response_is_discarded(client, app):
     _, course, material_id, blueprint, focus = prepare_course(
         client, app, "exam-cancel@example.edu"

@@ -1,3 +1,4 @@
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -5,6 +6,7 @@ from urllib.parse import urlsplit
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
+MODEL_PROCESSING_NOTICE_VERSION = "model-processing-v1"
 
 
 class Settings(BaseSettings):
@@ -85,3 +87,18 @@ class Settings(BaseSettings):
             local_http = False
         if not valid or (parts.scheme != "https" and not local_http):
             raise ValueError("MODEL_BASE_URL must use HTTPS; HTTP is allowed only for localhost")
+
+
+def current_model_processing_notice_version(settings: Settings) -> str:
+    """Return an opaque token bound to the disclosed model recipient and terms revision."""
+    policy_identity = "\0".join(
+        (
+            MODEL_PROCESSING_NOTICE_VERSION,
+            settings.model_provider,
+            settings.model_provider_label.strip(),
+            settings.model_base_url.strip().rstrip("/"),
+            settings.model_name.strip(),
+        )
+    )
+    fingerprint = sha256(policy_identity.encode("utf-8")).hexdigest()[:20]
+    return f"{MODEL_PROCESSING_NOTICE_VERSION}-{fingerprint}"

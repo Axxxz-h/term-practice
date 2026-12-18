@@ -1,3 +1,4 @@
+from time import time
 from typing import Annotated
 
 from fastapi import (
@@ -16,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import UserPrincipal, get_current_user
+from app.core.settings import current_model_processing_notice_version
 from app.services.material_service import MaterialError, MaterialService
 
 router = APIRouter(tags=["materials"])
@@ -119,10 +121,11 @@ def upload_material(
     service = _service(request, db)
     try:
         settings = request.app.state.settings
+        notice_version = current_model_processing_notice_version(settings)
         if (
             settings.model_provider == "openai-compatible"
             and settings.model_data_external
-            and model_data_consent != "model-processing-v1"
+            and model_data_consent != notice_version
         ):
             raise HTTPException(
                 status_code=status.HTTP_428_PRECONDITION_REQUIRED,
@@ -131,7 +134,18 @@ def upload_material(
         service.require_course(user.id, course_id)
         service.clean_filename(file.filename or "")
         content = file.file.read(request.app.state.settings.material_max_file_bytes + 1)
-        material = service.upload(user.id, course_id, file.filename or "", content)
+        external_processing = (
+            settings.model_provider == "openai-compatible" and settings.model_data_external
+        )
+        material = service.upload(
+            user.id,
+            course_id,
+            file.filename or "",
+            content,
+            model_processing_provider_label=settings.model_provider_label if external_processing else None,
+            model_processing_notice_version=notice_version if external_processing else None,
+            model_processing_consented_at=int(time()) if external_processing else None,
+        )
         return _output(service, material)
     except MaterialError as error:
         _raise_material_error(error)

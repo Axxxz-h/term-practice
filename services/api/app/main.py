@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.api.router import router
 from app.core.database import create_database_engine
-from app.core.settings import Settings
+from app.core.settings import Settings, current_model_processing_notice_version
 from app.domain import (  # noqa: F401
     attempt,
     auth,
@@ -60,6 +60,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lambda: application.state.model_provider,
         report_lookup=QuestionReportRepository(session_factory),
         question_timeout_seconds=configured.model_timeout_seconds,
+        model_data_external=(
+            configured.model_provider == "openai-compatible" and configured.model_data_external
+        ),
+        model_provider_label=configured.model_provider_label,
+        model_processing_notice_version=current_model_processing_notice_version(configured),
     )
     application.add_middleware(
         CORSMiddleware,
