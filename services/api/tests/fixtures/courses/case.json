@@ -1,0 +1,31 @@
+{
+  "id": "synthetic-case-001",
+  "title": "校园教室节能方案评估",
+  "category": "case",
+  "materials": [
+    {
+      "name": "自编校园能耗案例",
+      "units": [
+        {
+          "unit_key": "case:1:observation",
+          "location": { "page": 1, "paragraph": 1 },
+          "text": "某教学楼晚间仍有部分空教室亮灯。管理方希望在不影响夜间自习的前提下降低照明能耗。",
+          "status": "parsed"
+        },
+        {
+          "unit_key": "case:1:options",
+          "location": { "page": 1, "paragraph": 2 },
+          "text": "备选方案为分区照明、延时关闭和预约教室。案例未提供设备采购费用或实际用电记录。",
+          "status": "parsed"
+        }
+      ]
+    }
+  ],
+  "exam_scope": "比较方案并说明需要补充的数据",
+  "expected_gaps": ["方案采购成本", "分时用电量", "自习室实际使用率"],
+  "question_types": ["案例分析", "方案论述"],
+  "rubric": [
+    { "name": "比较至少两种方案的适用条件", "points": "1" },
+    { "name": "指出缺失数据且不臆造结论", "points": "1" }
+  ]
+}

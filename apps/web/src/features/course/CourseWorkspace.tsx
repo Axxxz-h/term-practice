@@ -110,7 +110,7 @@ export function CourseWorkspace() {
           ) : courseTab === "focus" ? (
             <FocusReview course={selectedCourse} />
           ) : (
-            <ExamSetup course={selectedCourse} />
+            <ExamSetup key={selectedCourse.id} course={selectedCourse} />
           )}
         </div>
       )}

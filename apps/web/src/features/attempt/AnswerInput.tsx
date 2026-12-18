@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 type Answer = string | string[] | boolean | null;
 
 export function AnswerInput({
@@ -15,6 +17,7 @@ export function AnswerInput({
   onChange: (value: Answer) => void;
   disabled?: boolean;
 }) {
+  const [limitNotice, setLimitNotice] = useState(false);
   if (control === "single_choice") {
     return <fieldset disabled={disabled} aria-label="单选答案">
       {options.map((option) => <label key={option}>
@@ -45,11 +48,19 @@ export function AnswerInput({
       aria-label="作答内容"
       value={text}
       disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) => {
+        const next = event.target.value;
+        if (Array.from(next).length > maxLength) {
+          setLimitNotice(true);
+          return;
+        }
+        setLimitNotice(false);
+        onChange(next);
+      }}
       rows={control === "long_text" ? 8 : 3}
     />
-    <small role={length > maxLength ? "alert" : undefined}>
-      {length}/{maxLength} 字{length > maxLength ? "，超出上限，无法同步" : ""}
+    <small role={limitNotice ? "status" : undefined} aria-live={limitNotice ? "polite" : undefined}>
+      {length}/{maxLength} 字{limitNotice ? "，超出内容未插入。" : ""}
     </small>
   </div>;
 }

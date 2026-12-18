@@ -1,0 +1,31 @@
+{
+  "id": "synthetic-concept-001",
+  "title": "离散数学概念辨析",
+  "category": "concept",
+  "materials": [
+    {
+      "name": "自编映射讲义",
+      "units": [
+        {
+          "unit_key": "chapter:1:unit:1",
+          "location": { "page": 1, "paragraph": 1 },
+          "text": "设 f:A→B。若不同输入总有不同输出，称 f 为单射。",
+          "status": "parsed"
+        },
+        {
+          "unit_key": "chapter:1:unit:2",
+          "location": { "page": 1, "paragraph": 2 },
+          "text": "若 B 中每个元素都至少是一个 A 中元素的像，称 f 为满射。",
+          "status": "parsed"
+        }
+      ]
+    }
+  ],
+  "exam_scope": "单射、满射及其区别",
+  "expected_gaps": ["反函数存在的充要条件"],
+  "question_types": ["判断题", "概念简答"],
+  "rubric": [
+    { "name": "准确说明单射定义", "points": "1" },
+    { "name": "准确说明满射定义并区分", "points": "1" }
+  ]
+}

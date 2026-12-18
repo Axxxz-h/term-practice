@@ -5,6 +5,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     restoreMocks: true,
-    exclude: [...configDefaults.exclude, "e2e/**"],
+    exclude: [...configDefaults.exclude, "e2e/**", "tests/e2e/**"],
   },
 });

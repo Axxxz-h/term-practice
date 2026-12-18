@@ -235,6 +235,137 @@ def test_valid_build_publishes_one_complete_immutable_exam(client, app):
     assert exam_response.json()["status"] == "published"
 
 
+def test_new_generation_rejects_a_substantively_repeated_recent_paper(client, app):
+    _, course, material_id, blueprint, focus = prepare_course(
+        client, app, "exam-repeat-content@example.edu"
+    )
+    app.state.exam_queue = FakeExamQueue()
+
+    first_job = request_exam(client, course, material_id, blueprint, focus, "content-paper-1")
+    app.state.model_provider = FakeModelProvider()
+    first_result = app.state.exam_builder.build(first_job.json()["id"])
+    assert first_result["status"] == "completed"
+
+    second_job = request_exam(client, course, material_id, blueprint, focus, "content-paper-2")
+    app.state.model_provider = FakeModelProvider()
+    second_result = app.state.exam_builder.build(second_job.json()["id"])
+
+    assert second_result["status"] == "failed"
+    assert any("实质重复" in gap["message"] for gap in second_result["gaps"])
+    session = app.state.session_factory()
+    try:
+        assert (
+            session.scalar(select(ExamRecord).where(ExamRecord.course_id == course["id"]))
+            is not None
+        )
+        assert len(
+            list(session.scalars(select(ExamRecord).where(ExamRecord.course_id == course["id"])))
+        ) == 1
+    finally:
+        session.close()
+
+
+def test_published_exam_and_result_remain_snapshots_after_course_updates(client, app):
+    user_id, course, material_id, blueprint, focus = prepare_course(
+        client, app, "exam-snapshot@example.edu"
+    )
+    app.state.exam_queue = FakeExamQueue()
+    app.state.model_provider = FakeModelProvider()
+    build_job = request_exam(client, course, material_id, blueprint, focus, "snapshot-paper")
+    published = app.state.exam_builder.build(build_job.json()["id"])
+    assert published["status"] == "completed"
+
+    exam_response = client.get(f"/api/courses/{course['id']}/exams/{published['exam_id']}")
+    assert exam_response.status_code == 200
+    exam_snapshot = exam_response.json()
+    question = exam_snapshot["questions"][0]
+    attempt = client.post(
+        f"/api/courses/{course['id']}/exams/{published['exam_id']}/attempts"
+    )
+    assert attempt.status_code == 201
+    attempt_id = attempt.json()["id"]
+    assert client.post(
+        f"/api/attempts/{attempt_id}/answers",
+        json={"question_id": question["id"], "answer": "按定义列出计算步骤。"},
+    ).status_code == 200
+    assert client.post(
+        f"/api/attempts/{attempt_id}/submit",
+        headers={"Idempotency-Key": "snapshot-submit"},
+    ).status_code == 200
+    result_snapshot = client.get(f"/api/attempts/{attempt_id}/result").json()
+
+    updated_blueprint = client.post(
+        f"/api/courses/{course['id']}/blueprints",
+        json={
+            "target_score": "2",
+            "duration_minutes": 45,
+            "exam_scope": "更新后的第一章范围",
+            "rows": [
+                {
+                    "type_name": "简答题",
+                    "control": "long_text",
+                    "scoring_mode": "rubric",
+                    "question_count": 1,
+                    "points_per_question": "2",
+                    "difficulty_percentages": [100, 0, 0],
+                    "rubric_criteria": [{"name": "更新后的量表", "points": "2"}],
+                }
+            ],
+        },
+    )
+    assert updated_blueprint.status_code == 201
+    assert updated_blueprint.json()["version"] == 2
+
+    session = app.state.session_factory()
+    try:
+        previous = session.get(Material, material_id)
+        previous.is_current = False
+        replacement_id = str(uuid4())
+        now = int(time())
+        session.add(
+            Material(
+                id=replacement_id,
+                user_id=user_id,
+                course_id=course["id"],
+                original_name="lecture.pdf",
+                normalized_name="lecture.pdf",
+                format="pdf",
+                content_type="application/pdf",
+                size_bytes=11,
+                sha256="c" * 64,
+                object_key=f"test/{replacement_id}.pdf",
+                version=2,
+                is_current=True,
+                status="completed",
+                total_units=1,
+                parsed_units=1,
+                needs_confirmation_units=0,
+                failed_units=0,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        session.add(
+            SourceChunk(
+                id=str(uuid4()),
+                material_id=replacement_id,
+                unit_key="第1章 更新材料",
+                chunk_index=0,
+                text="替换后的材料包含新的说明。",
+                status="parsed",
+                location={"page": 1},
+                error_codes=[],
+                created_at=now,
+            )
+        )
+        session.commit()
+    finally:
+        session.close()
+
+    assert client.get(f"/api/courses/{course['id']}/exams/{published['exam_id']}").json() == exam_snapshot
+    assert client.get(f"/api/attempts/{attempt_id}/result").json() == result_snapshot
+
+
 def test_course_scoped_generation_rejects_foreign_material_ids(client, app):
     _, course, _material_id, blueprint, focus = prepare_course(
         client, app, "exam-scope@example.edu"

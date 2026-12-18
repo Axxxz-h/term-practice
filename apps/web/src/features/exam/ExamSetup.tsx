@@ -42,7 +42,18 @@ export function ExamSetup({ course }: { course: Course }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const attemptStorageKey = `term-practice:active-attempt:${course.id}`;
+  const [attemptId, setAttemptId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try { return window.sessionStorage.getItem(attemptStorageKey); } catch { return null; }
+  });
+
+  useEffect(() => {
+    try {
+      if (attemptId) window.sessionStorage.setItem(attemptStorageKey, attemptId);
+      else window.sessionStorage.removeItem(attemptStorageKey);
+    } catch { /* Session storage can be disabled. */ }
+  }, [attemptId, attemptStorageKey]);
 
   const load = useCallback(async () => {
     setLoading(true);

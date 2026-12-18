@@ -1,0 +1,48 @@
+# A01—A22 确定性验收报告
+
+执行日期：2026-12-18。测试运行于 Windows 11 Pro x64、Chrome for Testing 160.0.8195.19（Chromium revision 1259）、Microsoft Edge 159.0.4402.55。浏览器版本、软硬件限制和手动设备记录见 [browser-matrix.md](browser-matrix.md)。
+
+## 场景结果
+
+| 编号 | 自动化证据 | 结果 |
+|---|---|---|
+| A01 | `test_a01_mixed_readable_and_scanned_pdf_is_reported_with_a_gap`；Playwright 混合 PDF 上传场景 | 通过 |
+| A02 | `test_a02_pptx_and_docx_source_locations_are_preserved`；Playwright 幻灯片、章节定位场景 | 通过 |
+| A03 | `test_a03_score_mismatch_blocks_a_paper` | 通过 |
+| A04 | `test_a04_default_paper_matches_31_questions_and_100_points`；`test_a17_integer_difficulty_allocation_matches_the_five_blueprint_rows` | 通过 |
+| A05 | `test_a05_custom_type_requires_supported_control_and_scoring`；蓝图自定义题型 Web 测试 | 通过 |
+| A06 | `test_a06_repeated_material_is_not_reported_as_teacher_certainty` | 通过 |
+| A07 | `test_a07_missing_question_evidence_stays_a_gap` | 通过 |
+| A08 | `test_a08_subjective_scoring_failure_requires_student_review`；浏览器自评流程 | 通过 |
+| A09 | `test_a09_confirmed_focus_keeps_its_original_evidence_snapshot`；更新蓝图与材料版本后旧试卷及成绩快照不变 | 通过 |
+| A10 | `full_loop.spec.ts`；自动保存与结果页 Web 单测 | 通过 |
+| A11 | 删除后试卷/作答立即撤权集成验收 | 通过 |
+| A12 | 课程隔离与作答所有者隔离集成验收 | 通过 |
+| A13 | 服务端到期冻结答案集成验收；浏览器离线草稿重连后只作复盘 | 通过 |
+| A14 | 举报题、排除本次参考分、保留答题记录集成验收；浏览器举报流程 | 通过 |
+| A15 | 解析超时恢复、组卷取消与迟到响应丢弃集成验收；解析重试浏览器场景 | 通过 |
+| A16 | 多选严格匹配、数值单位和容差判分测试 | 通过 |
+| A17 | 五行难度分配、最大余数平手顺序测试 | 通过 |
+| A18 | 重复交卷和组卷幂等；新卷实质重复时提示材料不足且不发布 | 通过 |
+| A19 | Chromium 与 Edge 在 360、390、768、1440 CSS 像素下检查答题布局和横向溢出 | 自动化通过；真机检查待做 |
+| A20 | 2,000/8,000 Unicode 码点边界、超限输入、粘贴、公式和刷新恢复 | 桌面自动化通过；原生中文输入法待做 |
+| A21 | 全层删除、过期租约恢复、23/24 小时 SLA 集成验收 | 通过 |
+| A22 | 未覆盖考试范围标为材料缺口并阻止生成 | 通过 |
+
+## 执行记录
+
+- `pytest services/api/tests/acceptance -q`：23 passed。
+- 后端全量 `pytest -q`：137 passed。
+- Ruff `check app tests scripts`：通过。
+- Web 单测：8 个文件、19 tests passed。
+- TypeScript `tsc --noEmit`：通过。
+- Playwright 全量：18 passed，覆盖 Chromium 与 Edge。
+- Next.js production build：通过。
+- 性能清单 CLI：100 条请求，课程类型按概念 34、计算 33、案例 33 分配。
+- `git diff --check`：通过。
+
+## 尚未形成的真实样本结论
+
+本报告验证可重复的功能和边界规则，不表示真实课程内容质量、模型生成速度或学生体验已经达标。当前自动生成使用确定性测试 Provider；没有提交真实模型的 100 次性能请求，也没有招募 15 名学生或完成每门课程 20 题的人工质量抽检。上述结果应按 [content-review.md](content-review.md) 和 [pilot-metrics.md](pilot-metrics.md) 的口径另行采集，达标前不宣称内容或性能门槛通过。
+
+真机 iOS Safari、Android Chrome 的系统键盘与输入法检查也尚未运行；具体缺项见 [browser-matrix.md](browser-matrix.md)。

@@ -1,0 +1,31 @@
+{
+  "id": "synthetic-calculation-001",
+  "title": "线性代数二阶行列式计算",
+  "category": "calculation",
+  "materials": [
+    {
+      "name": "自编计算练习说明",
+      "units": [
+        {
+          "unit_key": "chapter:2:unit:1",
+          "location": { "page": 2, "paragraph": 1 },
+          "text": "二阶行列式 |a b; c d| 的值为 ad−bc。",
+          "status": "parsed"
+        },
+        {
+          "unit_key": "chapter:2:unit:2",
+          "location": { "page": 2, "paragraph": 2 },
+          "text": "计算 2×2 行列式时，先算主对角线乘积，再减去副对角线乘积。",
+          "status": "parsed"
+        }
+      ]
+    }
+  ],
+  "exam_scope": "二阶行列式按定义计算",
+  "expected_gaps": ["三阶行列式展开与性质"],
+  "question_types": ["数值填空", "计算题"],
+  "rubric": [
+    { "name": "写出正确的主对角线乘积", "points": "1" },
+    { "name": "正确相减并给出结果", "points": "1" }
+  ]
+}

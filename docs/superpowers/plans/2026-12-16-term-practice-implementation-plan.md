@@ -329,12 +329,12 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - `apps/web/playwright.config.ts`
 - `docs/operations/browser-matrix.md`
 
-- [ ] 验收开始时锁定并记录桌面 Chrome/Edge/Safari、iOS Safari、Android Chrome 的具体版本和设备；测试中不升级版本。
-- [ ] 对 360、390、768、1440 CSS 像素视口运行核心流程截图/布局检查，确保无横向溢出。
-- [ ] 测试 2,000/8,000 码点的边界值：等于上限可保存，超出 1 码点拒绝插入并提示；粘贴不静默截断。
-- [ ] 测试中文输入法组词、多行公式文本、Unicode 数学字符、自动保存/刷新和键盘弹出时的操作可见性。
+- [ ] 锁定并记录桌面 Chrome/Edge/Safari、iOS Safari、Android Chrome 的具体版本和设备；本轮已记录 Windows 上的 Chromium/Edge 版本，Safari 与真机仍待可用设备。
+- [x] 对 360、390、768、1440 CSS 像素视口运行核心流程布局检查，确保无横向溢出。
+- [x] 测试 2,000/8,000 码点的边界值：等于上限可保存，超出 1 码点拒绝插入并提示；粘贴不静默截断。
+- [x] 在桌面自动化中验证中文、多行公式、Unicode 数学字符、自动保存/刷新和提交操作可见性；原生中文输入法组词仍需真机检查。
 - [ ] 在真实 iOS 与 Android 设备按锁定的浏览器矩阵手动核对系统软键盘、组词、保存和提交；记录设备型号、系统与浏览器版本。
-- [ ] 运行 `pnpm --dir apps/web exec playwright test tests/e2e/responsive.spec.ts tests/e2e/answer-limits.spec.ts`，完成 A19/A20。
+- [x] 运行浏览器验收并完成 A19/A20 自动化场景；完整结果见 `docs/operations/acceptance-report.md`。
 
 ## Task 11: A01—A22 端到端、质量抽检和试点门槛
 
@@ -348,13 +348,13 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - `docs/operations/content-review.md`、`pilot-metrics.md`
 - `apps/web/tests/e2e/full_loop.spec.ts`
 
-- [ ] 建三套合成课程 fixture：概念、计算、案例；定位测试资料、材料缺口与评分量表。
-- [ ] 将 A01—A22 建成端到端或集成验收；内容生成接口用确定性 FakeProvider 跑确定性规则。
-- [ ] 准备课程评审表：每门 20 题、覆盖所有题型；记录严重缺陷与一般问题。严重缺陷为零、一般通过率至少 90% 才可进试点。
-- [ ] 若复查触发，逐题回归原样本，并另抽 20 道未检新题；不足样本时生成补充卷；样本不够不得报通过。
-- [ ] 在锁定环境中执行至少 100 次有效生成请求，三类材料各至少 30 次；失败/超时计入分母，至少 95% 完整卷在 5 分钟内交付。
-- [ ] 体验至少 15 名不同学生，每种课程至少 3 人；记录配置主动用时、退出原因、首卷完成率和复习清单使用率。
-- [ ] 运行 `pytest services/api/tests/acceptance -q`、完整后端单测/集成测试、`pnpm --dir apps/web test` 和完整 Playwright；输出按 A01—A22 编号的验收报告。
+- [x] 建三套合成课程 fixture：概念、计算、案例；包含定位资料、材料缺口与评分量表。
+- [x] 将 A01—A22 建成端到端或集成验收；内容生成接口用确定性 FakeProvider 跑确定性规则。
+- [x] 准备 20 题分层抽样、严重/一般缺陷记录及试点判定流程；真实课程的人工抽检记录待真实模型和授权课程样本。
+- [x] 记录严重缺陷触发后的原样本回归与另抽 20 道新题规则；本轮没有真实生成批次，尚无复抽结论。
+- [ ] 在锁定环境中执行至少 100 次有效生成请求，三类材料各至少 30 次；性能清单与 PDF 页数校验已具备，真实模型请求和 95%/5 分钟结论待运行。
+- [ ] 体验至少 15 名不同学生，每种课程至少 3 人；试点计时与观察口径已记录，真实学生数据待采集。
+- [x] 运行 acceptance、完整后端、Web 单测和 Playwright；输出按 A01—A22 编号的验收报告。运行结果见 `docs/operations/acceptance-report.md`。
 
 ## 需求追踪
 

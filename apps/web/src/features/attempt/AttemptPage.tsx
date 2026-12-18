@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnswerInput } from "./AnswerInput";
 import { useAutosave, type AnswerValue } from "./useAutosave";
+import { draftStorageKey } from "./draftStorage";
 import { ResultSummary } from "../results/ResultSummary";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
@@ -20,6 +21,8 @@ export function AttemptPage({ attemptId, courseId }: { attemptId: string; course
   const [remaining, setRemaining] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, AnswerValue>>({});
+  const [offlineDrafts, setOfflineDrafts] = useState<Record<string, AnswerValue>>({});
+  const expiryRequestSent = useRef(false);
 
   const load = useCallback(async () => {
     const response = await fetch(`${apiBase}/api/attempts/${attemptId}`, { credentials: "include", cache: "no-store" });
@@ -31,6 +34,35 @@ export function AttemptPage({ attemptId, courseId }: { attemptId: string; course
   }, [attemptId]);
 
   useEffect(() => { void load().catch((error) => setMessage(error instanceof Error ? error.message : "加载失败。")); }, [load]);
+
+  useEffect(() => {
+    const refreshAfterReconnect = () => {
+      void load()
+        .then(() => setMessage(""))
+        .catch((error) => setMessage(error instanceof Error ? error.message : "恢复连接后无法同步作答状态。"));
+    };
+    window.addEventListener("online", refreshAfterReconnect);
+    return () => window.removeEventListener("online", refreshAfterReconnect);
+  }, [load]);
+
+  useEffect(() => {
+    if (!attempt || attempt.status === "in_progress") return;
+    const serverAnswers = new Map(attempt.answers.map((answer) => [answer.question_id, answer.answer]));
+    const pending: Record<string, AnswerValue> = {};
+    for (const question of attempt.questions) {
+      try {
+        const raw = window.localStorage.getItem(draftStorageKey(courseId, attemptId, question.id));
+        if (raw === null) continue;
+        const local = JSON.parse(raw) as AnswerValue;
+        if (local !== null && JSON.stringify(local) !== JSON.stringify(serverAnswers.get(question.id))) {
+          pending[question.id] = local;
+        }
+      } catch {
+        // Ignore malformed local drafts and keep the server result authoritative.
+      }
+    }
+    setOfflineDrafts(pending);
+  }, [attempt, attemptId, courseId]);
 
   const onDraft = useCallback((questionId: string, answer: AnswerValue) => {
     setDrafts((current) => ({ ...current, [questionId]: answer }));
@@ -68,7 +100,10 @@ export function AttemptPage({ attemptId, courseId }: { attemptId: string; course
     const tick = () => {
       const seconds = Math.max(0, attempt.deadline_at! - (Math.round(Date.now() / 1000) - offset));
       setRemaining(seconds);
-      if (seconds === 0) void submit(false).catch((error) => setMessage(error instanceof Error ? error.message : "到期交卷失败。"));
+      if (seconds === 0 && !expiryRequestSent.current) {
+        expiryRequestSent.current = true;
+        void submit(false).catch((error) => setMessage(error instanceof Error ? error.message : "到期交卷失败。"));
+      }
     };
     tick();
     const timer = window.setInterval(tick, 1000);
@@ -76,8 +111,21 @@ export function AttemptPage({ attemptId, courseId }: { attemptId: string; course
   }, [attempt, submit]);
 
   const answers = useMemo(() => new Map((attempt?.answers ?? []).map((item) => [item.question_id, item.answer])), [attempt?.answers]);
-  if (!attempt) return <p role="status">正在加载作答页面…</p>;
-  if (submitted) return <section aria-labelledby="attempt-result-heading"><h3 id="attempt-result-heading">本次作答已结束</h3><p>{message || (attempt.timed_out ? "已到时，按服务器收到的答案结算。" : "已提交。")}</p><ResultSummary attemptId={attemptId} /></section>;
+  if (!attempt) return <p role="status">{message || "正在加载作答页面…"}</p>;
+  if (submitted) return <section aria-labelledby="attempt-result-heading">
+    <h3 id="attempt-result-heading">本次作答已结束</h3>
+    <p>{message || (attempt.timed_out ? "已到时，按服务器收到的答案结算。" : "已提交。")}</p>
+    {Object.keys(offlineDrafts).length > 0 && <section aria-label="未同步草稿复盘">
+      <h4>本机未同步草稿（仅供复盘，不计入本次成绩）</h4>
+      {attempt.questions.filter((question) => question.id in offlineDrafts).map((question) => (
+        <div key={question.id}>
+          <p>第 {question.number} 题</p>
+          <pre>{JSON.stringify(offlineDrafts[question.id])}</pre>
+        </div>
+      ))}
+    </section>}
+    <ResultSummary attemptId={attemptId} />
+  </section>;
 
   return <section aria-labelledby="attempt-heading">
     <h3 id="attempt-heading">开始作答</h3>
