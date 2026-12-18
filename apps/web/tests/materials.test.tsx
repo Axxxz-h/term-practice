@@ -142,6 +142,45 @@ describe("material import and review", () => {
     );
   });
 
+  it("prefills extracted text and explains why saving is disabled until confirmed", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <SourcePreview
+        materialId="material-1"
+        chunks={[
+          {
+            id: "chunk-2",
+            unit_key: "page:1",
+            chunk_index: 0,
+            text: "第一章 算法引论",
+            status: "needs_confirmation",
+            location: { page: 1 },
+            error_codes: ["unreadable_image"],
+            user_transcription: null,
+          },
+        ]}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    const box = screen.getByLabelText("补充并核对这处内容") as HTMLTextAreaElement;
+    expect(box.value).toBe("第一章 算法引论");
+    const save = screen.getByRole("button", { name: "保存确认内容" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(screen.getByText("请勾选“我已对照原课件确认这段文字”后再保存。")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string)).toEqual({
+      text: "第一章 算法引论",
+      confirmed: true,
+    });
+  });
+
   it("asks before deleting a material and keeps the session cookie", async () => {
     const onDeleted = vi.fn();
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ removed: true }) });

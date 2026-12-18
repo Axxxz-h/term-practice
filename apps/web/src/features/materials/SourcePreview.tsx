@@ -60,10 +60,11 @@ function SourceChunkCard({
   chunk: SourceChunk;
   onSaved: () => void;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(chunk.text);
   const [confirmed, setConfirmed] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const canSave = Boolean(text.trim()) && confirmed;
 
   async function saveTranscription() {
     setBusy(true);
@@ -99,7 +100,7 @@ function SourceChunkCard({
       <article>
         <h4>{locationLabel(chunk)}</h4>
         {chunk.text ? <p style={{ whiteSpace: "pre-wrap" }}>{chunk.text}</p> : <p>没有可提取的文字。</p>}
-        {chunk.user_transcription && (
+        {chunk.user_transcription && chunk.user_transcription !== chunk.text && (
           <p>
             你确认的补充：<span style={{ whiteSpace: "pre-wrap" }}>{chunk.user_transcription}</span>
           </p>
@@ -133,9 +134,16 @@ function SourceChunkCard({
               />
               我已对照原课件确认这段文字
             </label>
-            <button type="button" disabled={busy || !text.trim() || !confirmed} onClick={saveTranscription}>
+            <button type="button" disabled={busy || !canSave} onClick={saveTranscription}>
               保存确认内容
             </button>
+            {!canSave && (
+              <p>
+                {text.trim()
+                  ? "请勾选“我已对照原课件确认这段文字”后再保存。"
+                  : "请填写补充文字，并勾选确认后再保存。"}
+              </p>
+            )}
           </div>
         )}
         {message && <p role="status">{message}</p>}
