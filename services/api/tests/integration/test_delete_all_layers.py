@@ -15,7 +15,7 @@ from app.domain.source_chunk import SourceChunk
 from app.jobs.deletion_sweeper import sweep_deletions
 from app.jobs.purge_course import purge_course
 from app.services.course_service import CourseService
-from tests.conftest import register_and_login
+from tests.conftest import local_user
 from tests.integration.deletion_helpers import add_course_content
 
 
@@ -54,8 +54,8 @@ class FakeVectorRepository:
         return 0
 
 
-def _deleted_course(client, app, email: str = "purge-owner@example.edu"):
-    user_id = register_and_login(client, app, email)
+def _deleted_course(client, app):
+    user_id = local_user(app)
     course = client.post("/api/courses", json={"name": "待清理课程"}).json()
     content = add_course_content(app, user_id, course["id"])
     response = client.delete(f"/api/courses/{course['id']}")
@@ -144,9 +144,7 @@ def test_task_vector_and_database_stage_failures_are_retryable(client, app, monk
         "database": "database_purge_failed",
     }
     for stage, error_code in error_codes.items():
-        _user_id, _course, _content, deletion_id = _deleted_course(
-            client, app, f"purge-{stage}@example.edu"
-        )
+        _user_id, _course, _content, deletion_id = _deleted_course(client, app)
         queues_fail_once = stage == "tasks"
         vector_repo = FakeVectorRepository(fail_once=stage == "vectors")
         if stage == "database":
@@ -229,15 +227,14 @@ def test_active_deletion_lease_blocks_duplicate_worker(client, app):
     assert store.deleted == []
 
 
-def test_deletion_status_is_private_to_course_owner(client, app):
+def test_deletion_status_returns_not_found_for_an_unknown_deletion(client, app):
     _user_id, _course, _content, deletion_id = _deleted_course(client, app)
     assert client.get(f"/api/deletions/{deletion_id}").status_code == 200
-    register_and_login(client, app, "purge-other-owner@example.edu")
-    assert client.get(f"/api/deletions/{deletion_id}").status_code == 404
+    assert client.get("/api/deletions/does-not-exist").status_code == 404
 
 
 def test_delete_request_rolls_back_access_revocation_and_tasks_together(client, app, monkeypatch):
-    user_id = register_and_login(client, app, "purge-rollback@example.edu")
+    user_id = local_user(app)
     course = client.post("/api/courses", json={"name": "事务回滚课程"}).json()
     content = add_course_content(app, user_id, course["id"])
     session = app.state.session_factory()

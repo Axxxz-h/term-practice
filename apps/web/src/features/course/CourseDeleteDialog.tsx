@@ -25,7 +25,7 @@ export function CourseDeleteDialog({ course, onClose, onDeleted }: CourseDeleteD
         credentials: "include",
       });
       if (!response.ok) {
-        setError(response.status === 401 ? "登录状态已失效，请重新登录。" : "删除请求未完成，请重试。" );
+        setError("删除请求未完成，请重试。");
         return;
       }
       const result = await response.json();

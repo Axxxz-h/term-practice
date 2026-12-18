@@ -6,7 +6,7 @@ from app.domain.exam import Exam as ExamRecord
 from app.domain.focus import FocusVersion
 from app.domain.question import QuestionRecord
 from app.repos.question_report_repo import QuestionReportRepository
-from tests.conftest import register_and_login
+from tests.conftest import local_user
 
 
 def _fixture(
@@ -99,7 +99,7 @@ def _fixture(
 
 
 def test_wrong_objective_answer_creates_score_and_review_item(client, app):
-    user_id = register_and_login(client, app, "review-objective@example.edu")
+    user_id = local_user(app)
     course_id, exam_id, question_id = _fixture(
         app, user_id, control="single_choice", answer="A", options=["A", "B"]
     )
@@ -128,7 +128,7 @@ def test_wrong_objective_answer_creates_score_and_review_item(client, app):
 
 
 def test_subjective_provider_unavailable_needs_self_check_before_review_item(client, app):
-    user_id = register_and_login(client, app, "review-subjective@example.edu")
+    user_id = local_user(app)
     course_id, exam_id, question_id = _fixture(app, user_id, control="long_text", answer="参考")
     attempt = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts").json()
     client.post(
@@ -166,7 +166,7 @@ def test_subjective_provider_unavailable_needs_self_check_before_review_item(cli
 def test_question_report_can_exclude_current_reference_score_and_blocks_future_generation(
     client, app
 ):
-    user_id = register_and_login(client, app, "review-report@example.edu")
+    user_id = local_user(app)
     course_id, exam_id, question_id = _fixture(
         app, user_id, control="single_choice", answer="A", options=["A", "B"]
     )
@@ -196,7 +196,7 @@ def test_question_report_can_exclude_current_reference_score_and_blocks_future_g
 
 
 def test_numeric_attempt_uses_blueprint_unit_and_tolerance(client, app):
-    user_id = register_and_login(client, app, "review-numeric@example.edu")
+    user_id = local_user(app)
     course_id, exam_id, question_id = _fixture(app, user_id, control="numeric_text", answer="10")
     attempt = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts").json()
     client.post(

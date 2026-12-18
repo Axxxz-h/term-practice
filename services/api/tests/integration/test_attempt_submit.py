@@ -8,7 +8,7 @@ from app.domain.blueprint import BlueprintVersion
 from app.domain.exam import Exam as ExamRecord
 from app.domain.focus import FocusVersion
 from app.domain.question import QuestionRecord
-from tests.conftest import register_and_login
+from tests.conftest import local_user
 
 
 def _fixture(app, user_id: str, *, timer_enabled: bool = True) -> tuple[str, str, str]:
@@ -94,7 +94,7 @@ def _fixture(app, user_id: str, *, timer_enabled: bool = True) -> tuple[str, str
 
 
 def test_attempt_timer_versions_idempotency_and_expiry(client, app):
-    user_id = register_and_login(client, app, "attempt-owner@example.edu")
+    user_id = local_user(app)
     course_id, exam_id, question_id = _fixture(app, user_id)
     started = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts")
     assert started.status_code == 201
@@ -142,7 +142,7 @@ def test_attempt_timer_versions_idempotency_and_expiry(client, app):
 
 
 def test_expired_attempt_freezes_server_answers_and_rejects_late_draft(client, app):
-    user_id = register_and_login(client, app, "attempt-expiry@example.edu")
+    user_id = local_user(app)
     course_id, exam_id, question_id = _fixture(app, user_id)
     started = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts")
     attempt_id = started.json()["id"]
@@ -182,7 +182,7 @@ def test_expired_attempt_freezes_server_answers_and_rejects_late_draft(client, a
 
 
 def test_attempt_rejects_oversized_unicode_answers(client, app):
-    user_id = register_and_login(client, app, "attempt-length@example.edu")
+    user_id = local_user(app)
     course_id, exam_id, question_id = _fixture(app, user_id)
     attempt_id = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts").json()["id"]
     response = client.post(
@@ -197,22 +197,16 @@ def test_attempt_rejects_oversized_unicode_answers(client, app):
         session.close()
 
 
-def test_attempt_is_private_to_owner(client, app):
-    owner_id = register_and_login(client, app, "attempt-private-owner@example.edu")
-    course_id, exam_id, question_id = _fixture(app, owner_id)
-    attempt_id = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts").json()["id"]
-    register_and_login(client, app, "attempt-private-other@example.edu")
-    assert client.get(f"/api/attempts/{attempt_id}").status_code == 404
-    assert (
-        client.post(
-            f"/api/attempts/{attempt_id}/answers", json={"question_id": question_id, "answer": "x"}
-        ).status_code
-        == 404
-    )
+def test_unknown_attempt_returns_not_found(client, app):
+    local_user(app)
+    assert client.get("/api/attempts/does-not-exist").status_code == 404
+    assert client.post(
+        "/api/attempts/does-not-exist/answers", json={"question_id": "q", "answer": "x"}
+    ).status_code == 404
 
 
 def test_course_deletion_revokes_attempt_and_review_access_before_purge(client, app):
-    user_id = register_and_login(client, app, "attempt-course-delete@example.edu")
+    user_id = local_user(app)
     course_id, exam_id, question_id = _fixture(app, user_id)
     attempt_id = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts").json()["id"]
     assert client.post(

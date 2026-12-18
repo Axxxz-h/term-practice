@@ -10,7 +10,7 @@ from app.domain.material import Material
 from app.domain.source_chunk import SourceChunk
 from app.services.model_provider import FakeModelProvider
 from app.worker import reconcile_exam_jobs
-from tests.conftest import register_and_login
+from tests.conftest import local_user
 
 
 class FakeExamQueue:
@@ -26,8 +26,8 @@ class ValidProvider(FakeModelProvider):
     pass
 
 
-def prepare_course(client, app, email="exam@example.edu"):
-    user_id = register_and_login(client, app, email)
+def prepare_course(client, app, _email="exam@example.edu"):
+    user_id = local_user(app)
     course = client.post("/api/courses", json={"name": "线性代数"}).json()
     material_id = str(uuid4())
     chunk_id = str(uuid4())

@@ -1,19 +1,16 @@
-import secrets
 import time
 from dataclasses import dataclass
-from hashlib import sha256
 from typing import Annotated
 
-from argon2 import PasswordHasher, Type
-from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Request
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.domain.auth import User, UserSession
+from app.domain.auth import User
 
-SESSION_COOKIE = "session"
-PASSWORD_HASHER = PasswordHasher(type=Type.ID)
+LOCAL_USER_ID = "00000000-0000-0000-0000-000000000001"
+LOCAL_USER_EMAIL = "local@term-practice.local"
 
 
 @dataclass(frozen=True)
@@ -22,43 +19,35 @@ class UserPrincipal:
     email: str
 
 
-def hash_password(password: str) -> str:
-    return PASSWORD_HASHER.hash(password)
+def ensure_local_user(db: Session) -> User:
+    """Return the built-in single local owner, creating it on first use.
 
-
-def verify_password(password: str, password_hash: str) -> bool:
+    Accounts were removed from this local app; every request acts as this one user.
+    """
+    user = db.get(User, LOCAL_USER_ID)
+    if user is not None:
+        return user
+    now = int(time.time())
+    user = User(
+        id=LOCAL_USER_ID,
+        email=LOCAL_USER_EMAIL,
+        password_hash="!local-user-without-password",
+        is_verified=True,
+        created_at=now,
+        verified_at=now,
+    )
+    db.add(user)
     try:
-        return PASSWORD_HASHER.verify(password_hash, password)
-    except (VerificationError, InvalidHashError):
-        return False
-
-
-def new_opaque_token() -> str:
-    return secrets.token_urlsafe(32)
-
-
-def token_digest(token: str) -> str:
-    return sha256(token.encode("utf-8")).hexdigest()
-
-
-def current_time() -> int:
-    return int(time.time())
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        user = db.get(User, LOCAL_USER_ID)
+        if user is None:
+            raise
+    return user
 
 
 def get_current_user(request: Request, db: Annotated[Session, Depends(get_db)]) -> UserPrincipal:
-    token = request.cookies.get(SESSION_COOKIE)
-    if not token:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
-    session = (
-        db.query(UserSession)
-        .filter(
-            UserSession.token_hash == token_digest(token),
-            UserSession.expires_at > current_time(),
-            UserSession.revoked_at.is_(None),
-        )
-        .first()
-    )
-    user = db.get(User, session.user_id) if session else None
-    if user is None or not user.is_verified:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+    del request
+    user = ensure_local_user(db)
     return UserPrincipal(id=user.id, email=user.email)

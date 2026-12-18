@@ -4,7 +4,7 @@ from app.domain.material import Material, MaterialParseJob
 from app.domain.source_chunk import ParserErrorCode
 from app.jobs.parse_material import PARSERS, run_material_job
 from app.services.parsers.common import ParsedSourceUnit
-from tests.conftest import register_and_login
+from tests.conftest import local_user
 
 
 class FakeObjectStore:
@@ -48,7 +48,7 @@ def _upload(client, course_id: str, filename: str = "week-1.pdf", content: bytes
 def test_upload_queues_private_material_and_exposes_parse_state(app, client) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
-    user_id = register_and_login(client, app, "materials@example.com")
+    user_id = local_user(app)
     course_id = _create_course(client)
 
     response = _upload(client, course_id)
@@ -76,7 +76,7 @@ def test_external_model_data_processing_is_publicly_disclosed_and_upload_require
     app.state.settings.model_data_external = True
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "external-model-consent@example.com")
+    local_user(app)
     course_id = _create_course(client)
 
     policy = client.get("/api/config/data-processing")
@@ -123,27 +123,10 @@ def test_external_model_data_processing_is_publicly_disclosed_and_upload_require
         assert material.model_processing_consented_at is not None
 
 
-def test_other_user_cannot_read_or_retry_material(app, client) -> None:
-    app.state.object_store = FakeObjectStore()
-    app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "owner@example.com")
-    course_id = _create_course(client)
-    material_id = _upload(client, course_id).json()["id"]
-
-    from tests.helpers import ASGITestClient
-
-    other = ASGITestClient(app)
-    register_and_login(other, app, "other@example.com")
-
-    assert other.get(f"/api/materials/{material_id}").status_code == 404
-    assert other.post(f"/api/materials/{material_id}/retry").status_code == 404
-    assert other.post(f"/api/materials/{material_id}/cancel").status_code == 404
-
-
 def test_upload_rejects_unsupported_extension_and_file_over_30_mib(app, client) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "limits@example.com")
+    local_user(app)
     course_id = _create_course(client)
 
     unsupported = _upload(client, course_id, "week-1.ppt")
@@ -158,7 +141,7 @@ def test_upload_rejects_unsupported_extension_and_file_over_30_mib(app, client) 
 def test_same_filename_creates_a_version_and_current_course_quota_is_enforced(app, client) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "versions@example.com")
+    local_user(app)
     course_id = _create_course(client)
 
     first = _upload(client, course_id).json()
@@ -177,7 +160,7 @@ def test_same_filename_creates_a_version_and_current_course_quota_is_enforced(ap
 def test_retry_requeues_only_failed_work_and_cancel_is_terminal(app, client) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "retry@example.com")
+    local_user(app)
     course_id = _create_course(client)
     material_id = _upload(client, course_id).json()["id"]
 
@@ -199,24 +182,11 @@ def test_retry_requeues_only_failed_work_and_cancel_is_terminal(app, client) -> 
     assert client.post(f"/api/materials/{material_id}/retry").status_code == 409
 
 
-def test_upload_rejects_course_owned_by_another_user(app, client) -> None:
-    app.state.object_store = FakeObjectStore()
-    app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "one@example.com")
-    course_id = _create_course(client)
-    from tests.helpers import ASGITestClient
-
-    other = ASGITestClient(app)
-    register_and_login(other, app, "two@example.com")
-
-    assert _upload(other, course_id).status_code == 404
-
-
 def test_course_total_size_quota_is_checked_before_object_storage(app, client) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
     app.state.settings.course_max_material_bytes = 10
-    register_and_login(client, app, "total-size@example.com")
+    local_user(app)
     course_id = _create_course(client)
 
     assert _upload(client, course_id, "one.pdf", b"123456").status_code == 202
@@ -229,7 +199,7 @@ def test_course_total_size_quota_is_checked_before_object_storage(app, client) -
 def test_student_transcription_closes_gap_only_after_explicit_confirmation(app, client, monkeypatch) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "transcript@example.com")
+    local_user(app)
     course_id = _create_course(client)
     material_id = _upload(client, course_id).json()["id"]
 
@@ -271,7 +241,7 @@ def test_student_transcription_closes_gap_only_after_explicit_confirmation(app, 
 def test_removing_current_version_restores_previous_material_version(app, client) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "remove@example.com")
+    local_user(app)
     course_id = _create_course(client)
     first = _upload(client, course_id, content=b"%PDF first").json()
     current = _upload(client, course_id, content=b"%PDF current").json()
@@ -290,7 +260,7 @@ def test_removing_current_version_restores_previous_material_version(app, client
 def test_worker_retry_resumes_failed_units_and_keeps_completed_checkpoints(app, client, monkeypatch) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "resume@example.com")
+    local_user(app)
     course_id = _create_course(client)
     material_id = _upload(client, course_id).json()["id"]
     attempts = 0
@@ -338,7 +308,7 @@ def test_worker_retry_resumes_failed_units_and_keeps_completed_checkpoints(app, 
 def test_canceled_job_is_not_processed_by_worker(app, client, monkeypatch) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "cancel@example.com")
+    local_user(app)
     course_id = _create_course(client)
     material_id = _upload(client, course_id).json()["id"]
 
@@ -359,7 +329,7 @@ def test_canceled_job_is_not_processed_by_worker(app, client, monkeypatch) -> No
 def test_timeout_marks_remaining_units_and_retry_resumes_them(app, client, monkeypatch) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
-    register_and_login(client, app, "timeout@example.com")
+    local_user(app)
     course_id = _create_course(client)
     material_id = _upload(client, course_id).json()["id"]
     parsed_units = [

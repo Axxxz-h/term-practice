@@ -218,7 +218,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
           cache: "no-store",
         });
         if (!response.ok) {
-          if (active) setMessage("无法读取考试蓝图，请重新登录后再试。");
+          if (active) setMessage("无法读取考试蓝图，请稍后重试。");
           return;
         }
         const snapshot = (await response.json()) as BlueprintSnapshot | null;

@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe("course workspace controls", () => {
-  it("creates a course through the authenticated API", async () => {
+  it("creates a course through the API", async () => {
     const onCreated = vi.fn();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => course }));
     render(<CourseCreateForm onCreated={onCreated} />);
@@ -46,7 +46,7 @@ describe("course workspace controls", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("lists only the courses supplied for the signed-in user", () => {
+  it("lists the courses supplied by the API", () => {
     const onDelete = vi.fn();
     render(<CourseList courses={[course]} onDelete={onDelete} />);
     expect(screen.getByText("线性代数")).toBeTruthy();

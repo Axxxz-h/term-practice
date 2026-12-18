@@ -1,21 +1,6 @@
 import pytest
 
-
-def register_and_login(client, app, email: str) -> str:
-    registration = client.post(
-        "/api/auth/register",
-        json={"email": email, "password": "a-strong-password-123"},
-    )
-    assert registration.status_code == 201
-    token = app.state.mailer.messages[-1]["token"]
-    verification = client.post("/api/auth/verify-email", json={"token": token})
-    assert verification.status_code == 200
-    login = client.post(
-        "/api/auth/login",
-        json={"email": email, "password": "a-strong-password-123"},
-    )
-    assert login.status_code == 200
-    return registration.json()["user_id"]
+from tests.conftest import local_user
 
 
 def _valid_blueprint_payload(target_score: str = "2") -> dict:
@@ -36,7 +21,7 @@ def _valid_blueprint_payload(target_score: str = "2") -> dict:
 
 
 def test_blueprint_versions_save_valid_snapshots_and_invalid_drafts(client, app) -> None:
-    owner_id = register_and_login(client, app, "blueprint-owner@example.edu")
+    owner_id = local_user(app)
     course = client.post("/api/courses", json={"name": "线性代数"}).json()
     path = f"/api/courses/{course['id']}/blueprints"
 
@@ -65,7 +50,7 @@ def test_blueprint_versions_save_valid_snapshots_and_invalid_drafts(client, app)
 
 
 def test_fractional_question_counts_are_saved_as_invalid_drafts(client, app) -> None:
-    register_and_login(client, app, "blueprint-fraction@example.edu")
+    local_user(app)
     course = client.post("/api/courses", json={"name": "离散数学"}).json()
     payload = _valid_blueprint_payload()
     payload["rows"][0]["question_count"] = 1.5
@@ -79,7 +64,7 @@ def test_fractional_question_counts_are_saved_as_invalid_drafts(client, app) -> 
 
 
 def test_empty_score_inputs_are_saved_as_invalid_drafts(client, app) -> None:
-    register_and_login(client, app, "blueprint-empty@example.edu")
+    local_user(app)
     course = client.post("/api/courses", json={"name": "数理逻辑"}).json()
     payload = _valid_blueprint_payload()
     payload["target_score"] = ""
@@ -92,8 +77,8 @@ def test_empty_score_inputs_are_saved_as_invalid_drafts(client, app) -> None:
     assert {"target_score", "rows[0].points_per_question"} <= fields
 
 
-def test_blueprints_are_private_and_invalid_versions_cannot_be_required_for_exams(client, app) -> None:
-    owner_id = register_and_login(client, app, "blueprint-owner-2@example.edu")
+def test_invalid_blueprint_versions_cannot_be_required_for_exams(client, app) -> None:
+    owner_id = local_user(app)
     course = client.post("/api/courses", json={"name": "概率论"}).json()
     path = f"/api/courses/{course['id']}/blueprints"
     draft = client.post(path, json=_valid_blueprint_payload(target_score="3")).json()
@@ -108,9 +93,3 @@ def test_blueprints_are_private_and_invalid_versions_cannot_be_required_for_exam
             )
     finally:
         session.close()
-
-    other_client = type(client)(app)
-    register_and_login(other_client, app, "blueprint-other@example.edu")
-    response = other_client.get(f"/api/courses/{course['id']}/blueprints/latest")
-
-    assert response.status_code == 404

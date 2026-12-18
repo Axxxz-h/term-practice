@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from app.domain.material import Material
 from app.domain.source_chunk import SourceChunk
-from tests.conftest import register_and_login
+from tests.conftest import local_user
 
 
 def _valid_blueprint_payload(scope: str) -> dict:
@@ -80,7 +80,7 @@ def _add_source(
 
 
 def test_uncovered_exam_scope_is_a_gap_and_cannot_create_scope_text(client, app) -> None:
-    user_id = register_and_login(client, app, "focus-gap@example.edu")
+    user_id = local_user(app)
     course = client.post("/api/courses", json={"name": "线性代数"}).json()
     material_id = _add_source(
         app,
@@ -118,7 +118,7 @@ def test_uncovered_exam_scope_is_a_gap_and_cannot_create_scope_text(client, app)
 
 
 def test_student_teacher_confirmation_is_saved_in_an_immutable_focus_version(client, app) -> None:
-    user_id = register_and_login(client, app, "focus-confirm@example.edu")
+    user_id = local_user(app)
     course = client.post("/api/courses", json={"name": "线性代数"}).json()
     material_id = _add_source(
         app,
@@ -184,13 +184,9 @@ def test_student_teacher_confirmation_is_saved_in_an_immutable_focus_version(cli
     finally:
         session.close()
 
-    other = type(client)(app)
-    register_and_login(other, app, "focus-other@example.edu")
-    assert other.get(f"/api/courses/{course['id']}/focus/latest").status_code == 404
-
 
 def test_unparsed_sources_cannot_become_confirmed_focus(client, app) -> None:
-    user_id = register_and_login(client, app, "focus-unreadable@example.edu")
+    user_id = local_user(app)
     course = client.post("/api/courses", json={"name": "离散数学"}).json()
     material_id = _add_source(
         app,
@@ -219,7 +215,7 @@ def test_unparsed_sources_cannot_become_confirmed_focus(client, app) -> None:
 
 
 def test_focus_draft_cannot_be_confirmed_after_its_source_becomes_unreadable(client, app) -> None:
-    user_id = register_and_login(client, app, "focus-stale-source@example.edu")
+    user_id = local_user(app)
     course = client.post("/api/courses", json={"name": "概率论"}).json()
     material_id = _add_source(
         app,
@@ -259,7 +255,7 @@ def test_focus_draft_cannot_be_confirmed_after_its_source_becomes_unreadable(cli
 
 
 def test_confirmed_focus_keeps_its_original_evidence_snapshot(client, app) -> None:
-    user_id = register_and_login(client, app, "focus-versioned-source@example.edu")
+    user_id = local_user(app)
     course = client.post("/api/courses", json={"name": "高等数学"}).json()
     material_id = _add_source(
         app,

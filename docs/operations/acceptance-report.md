@@ -17,7 +17,7 @@
 | A09 | `test_a09_confirmed_focus_keeps_its_original_evidence_snapshot`；更新蓝图与材料版本后旧试卷及成绩快照不变 | 通过 |
 | A10 | `full_loop.spec.ts`；自动保存与结果页 Web 单测 | 通过 |
 | A11 | 删除后试卷/作答立即撤权集成验收 | 通过 |
-| A12 | 课程隔离与作答所有者隔离集成验收 | 通过 |
+| A12 | 单机模式已移除账号功能：无需 Cookie/登录即可读写课程，`/api/auth/*` 接口全部返回 404 | 通过 |
 | A13 | 服务端到期冻结答案集成验收；浏览器断网刷新后仍按服务端截止时间倒计时，离线草稿重连后只作复盘 | 通过 |
 | A14 | 举报题、排除本次参考分、保留答题记录集成验收；浏览器举报流程 | 通过 |
 | A15 | 解析超时恢复、组卷取消与迟到响应丢弃集成验收；解析重试浏览器场景 | 通过 |
@@ -33,9 +33,9 @@
 
 - `pytest services/api/tests/acceptance -q`：23 passed。
 - 后端全量 `pytest -q`：137 passed。
-- 后端全量 `pytest -q`（含模型适配器、上传同意留存和组卷时的同意校验）：152 passed。
+- 后端全量 `pytest -q`（含模型适配器、上传同意留存和组卷时的同意校验）：152 passed；移除账号功能后 144 passed（删除账号会话测试与不再适用的多用户隔离用例）。
 - Ruff `check app tests scripts`：通过。
-- SQLite 上执行 Alembic `upgrade head`：通过，升级至 `0009_model_processing_consent`。
+- SQLite 上执行 Alembic `upgrade head`：通过，升级至 `0010_local_owner`；`alembic check` 无差异；本地 PostgreSQL 同步升级成功。
 - Web 单测：8 个文件、20 tests passed。
 - TypeScript `tsc --noEmit`：通过。
 - Playwright 全量：18 passed，覆盖 Chromium 与 Edge；其中 `attempt-expiry.spec.ts` 验证刷新后倒计时按服务端时间与固定截止时间继续，不因页面重载而重置。

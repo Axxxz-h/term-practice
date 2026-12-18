@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Request
 
 from app.api.routes.attempts import router as attempts_router
-from app.api.routes.auth import router as auth_router
 from app.api.routes.blueprints import router as blueprints_router
 from app.api.routes.courses import router as courses_router
 from app.api.routes.deletions import router as deletions_router
@@ -13,7 +12,6 @@ from app.api.routes.reviews import router as reviews_router
 from app.core.settings import current_model_processing_notice_version
 
 router = APIRouter()
-router.include_router(auth_router)
 router.include_router(courses_router)
 router.include_router(deletions_router)
 router.include_router(materials_router)

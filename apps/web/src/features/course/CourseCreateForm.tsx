@@ -26,7 +26,7 @@ export function CourseCreateForm({ onCreated }: CourseCreateFormProps) {
         body: JSON.stringify({ name }),
       });
       if (!response.ok) {
-        setError(response.status === 401 ? "登录状态已失效，请重新登录。" : "课程创建失败，请重试。" );
+        setError("课程创建失败，请重试。");
         return;
       }
       onCreated(await response.json());

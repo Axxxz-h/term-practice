@@ -3,12 +3,12 @@ from uuid import uuid4
 
 from app.domain.deletion import DeletionOutbox, DeletionTombstone
 from app.jobs.deletion_deadline_monitor import monitor_deletion_deadlines
-from tests.conftest import register_and_login
+from tests.conftest import local_user
 
 
 def test_deadline_monitor_warns_at_23_hours_and_records_sla_breach(app, client, caplog):
     now = int(time())
-    user_id = register_and_login(client, app, "delete-deadline@example.edu")
+    user_id = local_user(app)
     session = app.state.session_factory()
     requested_at = now - 23 * 3600 - 1
     tombstone = DeletionTombstone(

@@ -24,7 +24,7 @@ export function MaterialWorkspace({ course }: { course: Course }) {
         cache: "no-store",
       });
       if (!response.ok) {
-        setMessage("无法读取课程材料，请重新登录后再试。");
+        setMessage("无法读取课程材料，请稍后重试。");
         return;
       }
       setMaterials((await response.json()) as Material[]);

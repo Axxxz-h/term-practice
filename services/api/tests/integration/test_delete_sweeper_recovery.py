@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.domain.auth import User
 from app.domain.deletion import DeletionOutbox, DeletionTombstone
 from app.jobs.deletion_sweeper import run_next_deletion, sweep_deletions
-from tests.conftest import register_and_login
+from tests.conftest import local_user
 
 
 class EmptyStore:
@@ -45,7 +45,7 @@ def test_sweeper_recovers_expired_worker_lease_and_ignores_completed(app):
 
 
 def test_retry_backoff_does_not_block_other_pending_work(client, app):
-    register_and_login(client, app, "delete-backoff@example.edu")
+    local_user(app)
     first_course = client.post("/api/courses", json={"name": "等待重试"}).json()
     first_id = client.delete(f"/api/courses/{first_course['id']}").json()["deletion_id"]
     second_course = client.post("/api/courses", json={"name": "可立即清理"}).json()

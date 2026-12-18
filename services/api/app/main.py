@@ -23,7 +23,6 @@ from app.domain import (  # noqa: F401
 from app.jobs.exam_queue import RedisExamQueue
 from app.jobs.material_queue import RedisMaterialQueue
 from app.repos.question_report_repo import QuestionReportRepository
-from app.services.email_service import EmailService
 from app.services.exam_builder import ExamBuilder
 from app.services.model_provider_factory import create_model_provider
 from app.services.object_store import S3ObjectStore
@@ -50,7 +49,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.settings = configured
     application.state.engine = engine
     application.state.session_factory = session_factory
-    application.state.mailer = EmailService(configured)
     application.state.object_store = S3ObjectStore(configured)
     application.state.material_queue = RedisMaterialQueue(configured.redis_url)
     application.state.exam_queue = RedisExamQueue(configured.redis_url)
