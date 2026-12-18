@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.attempt import Attempt, AttemptAnswer, AttemptResult
+from app.domain.course import Course
 from app.domain.exam import Exam
 from app.domain.question import QuestionRecord
 from app.repos.attempt_repo import AttemptRepository
@@ -158,14 +159,22 @@ class AttemptService:
                 Exam.course_id == course_id,
                 Exam.user_id == user_id,
                 Exam.status == "published",
-            )
+            ).join(Course, Course.id == Exam.course_id).where(Course.deleted_at.is_(None))
         )
         if exam is None:
             raise AttemptError(404, "已发布试卷不存在。")
         return exam
 
     def _owned_attempt(self, user_id: str, attempt_id: str, lock: bool = False) -> Attempt:
-        query = select(Attempt).where(Attempt.id == attempt_id, Attempt.user_id == user_id)
+        query = (
+            select(Attempt)
+            .join(Course, Course.id == Attempt.course_id)
+            .where(
+                Attempt.id == attempt_id,
+                Attempt.user_id == user_id,
+                Course.deleted_at.is_(None),
+            )
+        )
         if lock:
             query = query.with_for_update()
         attempt = self.db.scalar(query)

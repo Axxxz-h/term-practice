@@ -41,7 +41,7 @@ describe("attempt flow", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<AttemptPage attemptId="attempt-1" />);
+    render(<AttemptPage attemptId="attempt-1" courseId="course-1" />);
     const input = await screen.findByLabelText("作答内容");
     fireEvent.change(input, { target: { value: "向量空间是满足若干公理的集合" } });
     await waitFor(() => expect(saves).toEqual(["向量空间是满足若干公理的集合"]), { timeout: 2000 });

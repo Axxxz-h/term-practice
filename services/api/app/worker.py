@@ -16,9 +16,12 @@ from app.core.settings import Settings
 from app.domain.exam import ExamBuildJob
 from app.domain.material import Material, MaterialParseJob
 from app.jobs.build_exam import run_exam_build_job
+from app.jobs.deletion_deadline_monitor import monitor_deletion_deadlines
+from app.jobs.deletion_sweeper import run_next_deletion, sweep_deletions
 from app.jobs.exam_queue import RedisExamQueue
 from app.jobs.material_queue import RedisMaterialQueue
 from app.jobs.parse_material import run_material_job
+from app.repos.question_report_repo import QuestionReportRepository
 from app.services.exam_builder import ExamBuilder
 from app.services.model_provider import FakeModelProvider, UnavailableModelProvider
 from app.services.object_store import S3ObjectStore
@@ -172,11 +175,16 @@ def run_worker() -> None:
         if settings.environment.strip().lower() in {"production", "prod"}
         else FakeModelProvider()
     )
-    exam_builder = ExamBuilder(session_factory, exam_provider)
+    exam_builder = ExamBuilder(
+        session_factory,
+        exam_provider,
+        report_lookup=QuestionReportRepository(session_factory),
+    )
     consumer = f"{socket.gethostname()}-{os.getpid()}"
     queue.ensure_group()
     exam_queue.ensure_group()
     last_reconcile = 0.0
+    last_deadline_check = 0.0
     logger.info("Material parser worker started", extra={"consumer": consumer})
     try:
         while True:
@@ -187,9 +195,16 @@ def run_worker() -> None:
                 exam_queued = reconcile_exam_jobs(session_factory, exam_queue)
                 if exam_queued:
                     logger.info("Reconciled queued exam jobs", extra={"count": exam_queued})
+                deletion_pending = sweep_deletions(session_factory)
+                if deletion_pending:
+                    logger.info("Reconciled pending course deletions", extra={"count": deletion_pending})
                 last_reconcile = time.monotonic()
+            if time.monotonic() - last_deadline_check >= 60:
+                monitor_deletion_deadlines(session_factory)
+                last_deadline_check = time.monotonic()
             run_once(session_factory, object_store, queue, consumer)
             run_exam_once(session_factory, exam_queue, exam_builder, consumer)
+            run_next_deletion(session_factory, object_store, queue, exam_queue, worker_id=consumer)
     finally:
         queue.close()
         exam_queue.close()

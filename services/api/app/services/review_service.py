@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.attempt import Attempt, AttemptResult
+from app.domain.course import Course
 from app.domain.exam import Exam as ExamRecord
 from app.domain.question import QuestionRecord
 from app.domain.review_item import AttemptScore, QuestionReport, ReviewItem
@@ -317,7 +318,13 @@ class ReviewService:
 
     def _owned_attempt(self, user_id: str, attempt_id: str) -> Attempt:
         attempt = self.db.scalar(
-            select(Attempt).where(Attempt.id == attempt_id, Attempt.user_id == user_id)
+            select(Attempt)
+            .join(Course, Course.id == Attempt.course_id)
+            .where(
+                Attempt.id == attempt_id,
+                Attempt.user_id == user_id,
+                Course.deleted_at.is_(None),
+            )
         )
         if attempt is None:
             raise ReviewError(404, "作答记录不存在。")

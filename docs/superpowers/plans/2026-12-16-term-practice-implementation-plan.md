@@ -307,17 +307,17 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 - `services/api/tests/integration/test_delete_all_layers.py`、`test_delete_deadline.py`、`test_delete_sweeper_recovery.py`
 - `docs/operations/runbook.md`
 
-**接口：** `purge_course(deletion_id) -> DeletionResult`；结果逐项记录 `files_deleted`、`vectors_deleted`、`derived_rows_deleted`、`jobs_cancelled`、`completed_at`。持久 tombstone/outbox 在任务队列外记录所有待删除工作；周期 sweeper 重新投递；deadline monitor 提醒临近/逾期任务。`GET /api/deletions/{deletion_id}` 只返回清理阶段和完成状态，不返回课程内容。墓碑只保存不可回溯课程内容的 ID 和状态。
+**接口：** `purge_course(deletion_id) -> DeletionResult`；结果顶层汇总记录 `files_deleted`、`vectors_deleted`、`derived_rows_deleted`、`jobs_cancelled`、`completed_at`，并按阶段保存状态和安全错误码。持久 tombstone/outbox 在任务队列外记录所有待删除工作；周期 sweeper 重新投递；deadline monitor 提醒临近/逾期任务。`GET /api/deletions/{deletion_id}` 只返回清理阶段和完成状态，不返回课程内容。墓碑只保存不可回溯课程内容的 ID 和状态。
 
-- [ ] 在一笔数据库事务中写入删除墓碑和 outbox，再投递清理任务；数据库失败不得出现“已删除但没任务”的状态。
-- [ ] 写队列清空/worker 重启测试：周期 sweeper 从持久 outbox 发现未完成删除并重新投递；已完成 tombstone 不会重复创建任务。
-- [ ] 写故障注入测试：对象存储、向量索引、派生行或 worker 结果任一层失败时保留未完成阶段并重试。
-- [ ] 实现按层幂等清理与进度查询；所有用户 API 先检查课程墓碑并立即撤销访问。
-- [ ] 清理 worker 每完成一个层级就持久化该层结果；重试按对象 ID 幂等删除且保留不含课程内容的墓碑状态。
-- [ ] 实现 23 小时预警和 24 小时 SLA 违约告警；告警只含墓碑 ID、失败层与错误码，不包含用户内容。
-- [ ] 用可控时钟的集成测试核对所有层不可读取和 24 小时硬时限。
-- [ ] 验证服务端删除状态同步到浏览器，本机离线草稿在下次连接清除；隐私运行手册说明人工检查步骤。
-- [ ] 运行 `pytest services/api/tests/integration/test_delete_all_layers.py services/api/tests/integration/test_delete_deadline.py services/api/tests/integration/test_delete_sweeper_recovery.py -q`，完成 A11/A12/A21。
+- [x] 在一笔数据库事务中写入删除墓碑和 outbox，再投递清理任务；数据库失败不得出现“已删除但没任务”的状态。
+- [x] 写队列清空/worker 重启测试：周期 sweeper 从持久 outbox 发现未完成删除并重新投递；已完成 tombstone 不会重复创建任务。
+- [x] 写故障注入测试：对象存储、向量索引、派生行或 worker 结果任一层失败时保留未完成阶段并重试。
+- [x] 实现按层幂等清理与进度查询；所有用户 API 先检查课程墓碑并立即撤销访问。
+- [x] 清理 worker 每完成一个层级就持久化该层结果；重试按对象 ID 幂等删除且保留不含课程内容的墓碑状态。
+- [x] 实现 23 小时预警和 24 小时 SLA 违约告警；告警只含墓碑 ID、失败层与错误码，不包含用户内容。
+- [x] 用可控时钟的集成测试核对所有层不可读取和 24 小时硬时限。
+- [x] 验证服务端删除状态同步到浏览器，本机离线草稿在下次连接清除；隐私运行手册说明人工检查步骤。
+- [x] 运行 `pytest services/api/tests/integration/test_delete_all_layers.py services/api/tests/integration/test_delete_deadline.py services/api/tests/integration/test_delete_sweeper_recovery.py -q`，完成 A11/A12/A21。
 
 ## Task 10: 整卷浏览器验收与输入兼容
 

@@ -209,3 +209,44 @@ def test_attempt_is_private_to_owner(client, app):
         ).status_code
         == 404
     )
+
+
+def test_course_deletion_revokes_attempt_and_review_access_before_purge(client, app):
+    user_id = register_and_login(client, app, "attempt-course-delete@example.edu")
+    course_id, exam_id, question_id = _fixture(app, user_id)
+    attempt_id = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts").json()["id"]
+    assert client.post(
+        f"/api/attempts/{attempt_id}/answers",
+        json={"question_id": question_id, "answer": "保留在服务端的答案"},
+    ).status_code == 200
+
+    deletion = client.delete(f"/api/courses/{course_id}")
+    assert deletion.status_code == 202
+    session = app.state.session_factory()
+    try:
+        assert session.get(Attempt, attempt_id) is not None
+    finally:
+        session.close()
+
+    assert client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts").status_code == 404
+    assert client.get(f"/api/attempts/{attempt_id}").status_code == 404
+    assert client.post(
+        f"/api/attempts/{attempt_id}/answers",
+        json={"question_id": question_id, "answer": "删除后尝试写入"},
+    ).status_code == 404
+    assert client.post(
+        f"/api/attempts/{attempt_id}/submit", headers={"Idempotency-Key": "deleted-course"}
+    ).status_code == 404
+    assert client.get(f"/api/attempts/{attempt_id}/result").status_code == 404
+    assert client.post(
+        f"/api/attempts/{attempt_id}/review-items",
+        json={"question_id": question_id, "reason": "manual"},
+    ).status_code == 404
+    assert client.post(
+        f"/api/attempts/{attempt_id}/self-check",
+        json={"question_id": question_id, "checks": [True]},
+    ).status_code == 404
+    assert client.post(
+        f"/api/attempts/{attempt_id}/questions/{question_id}/report",
+        json={"reason": "已删除课程", "exclude_from_attempt_score": False},
+    ).status_code == 404

@@ -8,6 +8,7 @@ from app.domain.deletion import DeletionTombstone
 from app.jobs.purge_course import enqueue_course_purge
 from app.repos.course_repo import CourseRepository
 from app.repos.deletion_repo import DeletionRepository
+from app.repos.task_repo import TaskRepository
 
 
 class CourseService:
@@ -41,8 +42,15 @@ class CourseService:
             return None
 
         now = int(time.time())
-        tombstone = DeletionTombstone(user_id=user_id, course_id=course_id, requested_at=now)
+        tombstone = DeletionTombstone(
+            user_id=user_id,
+            course_id=course_id,
+            requested_at=now,
+            deadline_at=now + 24 * 60 * 60,
+            status="pending",
+        )
         self.db.add(tombstone)
+        TaskRepository(self.db).cancel_course_jobs(course_id, commit=False)
         course.deleted_at = now
         self.db.flush()
         enqueue_course_purge(self.db, tombstone)

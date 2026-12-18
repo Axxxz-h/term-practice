@@ -14,7 +14,7 @@ interface AttemptSnapshot {
   questions: AttemptQuestion[]; answers: AttemptAnswer[]; answered_count?: number; total_questions?: number;
 }
 
-export function AttemptPage({ attemptId }: { attemptId: string }) {
+export function AttemptPage({ attemptId, courseId }: { attemptId: string; courseId: string }) {
   const [attempt, setAttempt] = useState<AttemptSnapshot | null>(null);
   const [message, setMessage] = useState("");
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -84,13 +84,13 @@ export function AttemptPage({ attemptId }: { attemptId: string }) {
     {remaining !== null && <p role="timer">剩余 {Math.floor(remaining / 60)} 分 {remaining % 60} 秒</p>}
     {message && <p role="status">{message}</p>}
     <ol>
-      {attempt.questions.map((question) => <AttemptQuestionView key={question.id} attemptId={attempt.id} question={question} initialAnswer={answers.get(question.id)} onDraft={onDraft} disabled={false} />)}
+      {attempt.questions.map((question) => <AttemptQuestionView key={question.id} courseId={courseId} attemptId={attempt.id} question={question} initialAnswer={answers.get(question.id)} onDraft={onDraft} disabled={false} />)}
     </ol>
     <button type="button" onClick={() => void submit(true).catch((error) => setMessage(error instanceof Error ? error.message : "交卷失败。"))}>提交试卷</button>
   </section>;
 }
 
-function AttemptQuestionView({ attemptId, question, initialAnswer, onDraft, disabled }: { attemptId: string; question: AttemptQuestion; initialAnswer?: AnswerValue; onDraft: (questionId: string, answer: AnswerValue) => void; disabled: boolean }) {
+function AttemptQuestionView({ courseId, attemptId, question, initialAnswer, onDraft, disabled }: { courseId: string; attemptId: string; question: AttemptQuestion; initialAnswer?: AnswerValue; onDraft: (questionId: string, answer: AnswerValue) => void; disabled: boolean }) {
   const save = useCallback(async (answer: AnswerValue) => {
     const response = await fetch(`${apiBase}/api/attempts/${attemptId}/answers`, {
       method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
@@ -99,7 +99,7 @@ function AttemptQuestionView({ attemptId, question, initialAnswer, onDraft, disa
     if (!response.ok) throw new Error("答案尚未同步");
   }, [attemptId, question.id]);
   const reportDraft = useCallback((answer: AnswerValue) => onDraft(question.id, answer), [onDraft, question.id]);
-  const draft = useAutosave({ attemptId, questionId: question.id, initialAnswer, save, onAnswer: reportDraft, disabled });
+  const draft = useAutosave({ courseId, attemptId, questionId: question.id, initialAnswer, save, onAnswer: reportDraft, disabled });
   const maxLength = question.control === "long_text" ? 8000 : 2000;
   const overLimit = typeof draft.answer === "string" && Array.from(draft.answer).length > maxLength;
   const label = overLimit ? "超出上限，无法同步" : draft.status === "local" ? "仅在本机" : draft.status === "synced" ? "已同步" : draft.status === "saving" ? "同步中…" : "未作答";

@@ -9,6 +9,7 @@ import { MaterialWorkspace } from "../materials/MaterialWorkspace";
 import { BlueprintEditor } from "../blueprint/BlueprintEditor";
 import { FocusReview } from "../focus/FocusReview";
 import { ExamSetup } from "../exam/ExamSetup";
+import { clearDraftsForCourse, clearDraftsForInactiveCourses } from "../attempt/draftStorage";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -30,7 +31,9 @@ export function CourseWorkspace() {
         setSignedIn(false);
         setCourses([]);
       } else if (response.ok) {
-        setCourses(await response.json());
+        const nextCourses = await response.json() as Course[];
+        clearDraftsForInactiveCourses(nextCourses.map((course) => course.id));
+        setCourses(nextCourses);
         setSignedIn(true);
       }
     } catch {
@@ -43,6 +46,12 @@ export function CourseWorkspace() {
   useEffect(() => {
     void loadCourses();
   }, [loadCourses, refresh]);
+
+  useEffect(() => {
+    const refreshAfterReconnect = () => void loadCourses();
+    window.addEventListener("online", refreshAfterReconnect);
+    return () => window.removeEventListener("online", refreshAfterReconnect);
+  }, [loadCourses]);
 
   async function logout() {
     await fetch(`${apiBase}/api/auth/logout`, { method: "POST", credentials: "include" });
@@ -111,6 +120,7 @@ export function CourseWorkspace() {
           course={selected}
           onClose={() => setSelected(null)}
           onDeleted={(deletionId) => {
+            clearDraftsForCourse(selected.id);
             setCourses((current) => current.filter((course) => course.id !== selected.id));
             if (selectedCourse?.id === selected.id) setSelectedCourse(null);
             setDeletionNotice(deletionId);

@@ -138,7 +138,7 @@ export function ExamSetup({ course }: { course: Course }) {
       {message && <p role="status">{message}</p>}
       {job && !exam && <ExamBuildProgress courseId={course.id} job={job} onUpdate={updateJob} onExam={receiveExam} onCancel={() => void cancel()} />}
       {exam && !attemptId && <ExamPreview exam={exam} onStart={() => void startAttempt()} />}
-      {attemptId && <AttemptPage attemptId={attemptId} />}
+      {attemptId && <AttemptPage attemptId={attemptId} courseId={course.id} />}
     </section>
   );
 }

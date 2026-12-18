@@ -1,13 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { draftStorageKey } from "./draftStorage";
 
 export type AnswerValue = string | string[] | boolean | null;
 export type AutosaveStatus = "idle" | "saving" | "synced" | "local";
-
-function keyFor(attemptId: string, questionId: string) {
-  return `term-practice:draft:${attemptId}:${questionId}`;
-}
 
 function readDraft(key: string): AnswerValue | null {
   try { return JSON.parse(window.localStorage?.getItem(key) ?? "null") as AnswerValue | null; } catch { return null; }
@@ -23,6 +20,7 @@ function removeDraft(key: string) {
 
 export function useAutosave({
   attemptId,
+  courseId,
   questionId,
   initialAnswer,
   save,
@@ -30,13 +28,14 @@ export function useAutosave({
   disabled = false,
 }: {
   attemptId: string;
+  courseId: string;
   questionId: string;
   initialAnswer?: AnswerValue;
   save: (answer: AnswerValue) => Promise<void>;
   onAnswer?: (answer: AnswerValue) => void;
   disabled?: boolean;
 }) {
-  const storageKey = keyFor(attemptId, questionId);
+  const storageKey = draftStorageKey(courseId, attemptId, questionId);
   const [answer, setAnswer] = useState<AnswerValue>(() => {
     if (initialAnswer !== undefined) return initialAnswer;
     if (typeof window === "undefined") return null;

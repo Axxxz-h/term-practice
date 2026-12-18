@@ -1,11 +1,20 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { draftStorageKey } from "../src/features/attempt/draftStorage";
 import { CourseCreateForm } from "../src/features/course/CourseCreateForm";
 import { CourseDeleteDialog } from "../src/features/course/CourseDeleteDialog";
 import { CourseList, type Course } from "../src/features/course/CourseList";
+import { CourseWorkspace } from "../src/features/course/CourseWorkspace";
 
 const course: Course = { id: "course-1", name: "线性代数", created_at: 1 };
+const originalLocalStorage = Object.getOwnPropertyDescriptor(window, "localStorage");
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  if (originalLocalStorage) Object.defineProperty(window, "localStorage", originalLocalStorage);
+});
 
 describe("course workspace controls", () => {
   it("creates a course through the authenticated API", async () => {
@@ -43,5 +52,40 @@ describe("course workspace controls", () => {
     expect(screen.getByText("线性代数")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "删除" }));
     expect(onDelete).toHaveBeenCalledWith(course);
+  });
+
+  it("refreshes the course list when the browser reconnects and clears deleted drafts", async () => {
+    const values = new Map<string, string>();
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        get length() { return values.size; },
+        key: (index: number) => [...values.keys()][index] ?? null,
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      },
+    });
+    const localDraft = draftStorageKey(course.id, "attempt-1", "question-1");
+    values.set(localDraft, "offline answer");
+    let requestCount = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      requestCount += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => requestCount === 1 ? [course] : [],
+      } as Response;
+    }));
+
+    render(<CourseWorkspace />);
+    await screen.findByText("线性代数");
+    expect(values.has(localDraft)).toBe(true);
+
+    fireEvent(window, new Event("online"));
+
+    await waitFor(() => expect(requestCount).toBe(2));
+    await waitFor(() => expect(values.has(localDraft)).toBe(false));
+    expect(screen.queryByText("线性代数")).toBeNull();
   });
 });

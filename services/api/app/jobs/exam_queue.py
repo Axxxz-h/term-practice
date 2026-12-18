@@ -49,6 +49,9 @@ class RedisExamQueue:
 
     def acknowledge(self, message_id: str, job_id: str) -> None:
         self.client.xack(self.stream, self.group, message_id)
+        self.clear_dispatch(job_id)
+
+    def clear_dispatch(self, job_id: str) -> None:
         self.client.delete(f"{self.stream}:queued:{job_id}")
 
     def close(self) -> None:

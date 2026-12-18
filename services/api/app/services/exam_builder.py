@@ -74,6 +74,16 @@ class ExamBuilder:
         material_version_ids: list[str],
         generation_key: str,
     ) -> tuple[ExamBuildJob, bool]:
+        course = db.scalar(
+            select(Course).where(
+                Course.id == course_id,
+                Course.user_id == user_id,
+                Course.deleted_at.is_(None),
+            )
+        )
+        if course is None:
+            raise ExamBuildError(404, "课程不存在。")
+
         existing = ExamRepository(db).get_idempotent_job(course_id, generation_key)
         if existing is not None:
             if (
@@ -84,15 +94,6 @@ class ExamBuilder:
                 raise ExamBuildError(409, "同一幂等键已用于不同的组卷配置。")
             return existing, False
 
-        course = db.scalar(
-            select(Course).where(
-                Course.id == course_id,
-                Course.user_id == user_id,
-                Course.deleted_at.is_(None),
-            )
-        )
-        if course is None:
-            raise ExamBuildError(404, "课程不存在。")
         blueprint = db.scalar(
             select(BlueprintVersion).where(
                 BlueprintVersion.id == blueprint_version_id,

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import UserPrincipal, get_current_user
+from app.domain.course import Course
 from app.domain.exam import Exam as ExamRecord
 from app.domain.exam import ExamBuildJob
 from app.domain.question import QuestionRecord
@@ -75,7 +76,7 @@ def get_exam_job(
             ExamBuildJob.id == job_id,
             ExamBuildJob.course_id == course_id,
             ExamBuildJob.user_id == user.id,
-        )
+        ).join(Course, Course.id == ExamBuildJob.course_id).where(Course.deleted_at.is_(None))
     )
     if job is None:
         raise HTTPException(status_code=404, detail="组卷任务不存在。")
@@ -91,10 +92,12 @@ def cancel_exam_job(
 ) -> dict:
     job = db.scalar(
         select(ExamBuildJob)
+        .join(Course, Course.id == ExamBuildJob.course_id)
         .where(
             ExamBuildJob.id == job_id,
             ExamBuildJob.course_id == course_id,
             ExamBuildJob.user_id == user.id,
+            Course.deleted_at.is_(None),
         )
         .with_for_update()
     )
@@ -131,11 +134,14 @@ def get_exam(
     db: Annotated[Session, Depends(get_db)],
 ) -> dict:
     exam = db.scalar(
-        select(ExamRecord).where(
+        select(ExamRecord)
+        .join(Course, Course.id == ExamRecord.course_id)
+        .where(
             ExamRecord.id == exam_id,
             ExamRecord.course_id == course_id,
             ExamRecord.user_id == user.id,
             ExamRecord.status == "published",
+            Course.deleted_at.is_(None),
         )
     )
     if exam is None:

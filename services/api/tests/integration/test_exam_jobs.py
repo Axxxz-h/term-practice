@@ -243,6 +243,28 @@ def test_course_scoped_generation_rejects_foreign_material_ids(client, app):
     assert response.status_code == 404
 
 
+def test_course_deletion_revokes_exam_and_build_job_access_before_purge(client, app):
+    _, course, material_id, blueprint, focus = prepare_course(
+        client, app, "exam-course-delete@example.edu"
+    )
+    app.state.exam_queue = FakeExamQueue()
+    key = "delete-revocation"
+    created = request_exam(client, course, material_id, blueprint, focus, key)
+    app.state.model_provider = FakeModelProvider()
+    published = app.state.exam_builder.build(created.json()["id"])
+    exam_id = published["exam_id"]
+    job_id = created.json()["id"]
+
+    assert client.delete(f"/api/courses/{course['id']}").status_code == 202
+    assert client.get(f"/api/courses/{course['id']}/exams/{exam_id}").status_code == 404
+    assert client.get(f"/api/courses/{course['id']}/exam-jobs/{job_id}").status_code == 404
+    assert client.post(
+        f"/api/courses/{course['id']}/exam-jobs/{job_id}/cancel"
+    ).status_code == 404
+    replay = request_exam(client, course, material_id, blueprint, focus, key)
+    assert replay.status_code == 404
+
+
 def test_worker_reconciliation_preserves_retry_count_and_progress(client, app):
     _, course, material_id, blueprint, focus = prepare_course(
         client, app, "exam-reconcile@example.edu"
