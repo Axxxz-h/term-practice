@@ -226,25 +226,32 @@ export function FocusReview({ course }: { course: Course }) {
     });
   }
 
-  if (loading) return <p role="status">正在加载重点与材料…</p>;
+  if (loading) return <div className="loading-screen"><p role="status" className="loading-pill">正在加载重点与材料…</p></div>;
 
   return (
     <section aria-labelledby="focus-heading">
-      <h3 id="focus-heading">{course.name} · 重点确认</h3>
-      <p>考试范围只用于筛选和排序，不能作为知识内容来源。每条解释都应能回到已导入材料。</p>
-      {!blueprint && <p role="status">请先保存通过校验的考试蓝图，再按考试范围整理重点。</p>}
-      {usableMaterials.length === 0 && <p role="status">请先导入并完成至少一份课件解析。</p>}
-      <button type="button" onClick={() => void extract()} disabled={!blueprint || usableMaterials.length === 0 || busy}>
-        {busy ? "正在整理…" : "从材料整理重点"}
-      </button>
-      {message && <p role="status">{message}</p>}
-      {snapshot && (
+      <header className="tab-head">
         <div>
-          <p>
+          <p className="section-kicker">STEP 03 · FOCUS REVIEW</p>
+          <h3 id="focus-heading">{course.name} · 重点确认</h3>
+        </div>
+        <p className="tab-lead">考试范围只用于筛选和排序，不能作为知识内容来源。每条解释都应能回到已导入材料。</p>
+      </header>
+      {!blueprint && <p role="status" className="focus-prereq">请先保存通过校验的考试蓝图，再按考试范围整理重点。</p>}
+      {usableMaterials.length === 0 && <p role="status" className="focus-prereq">请先导入并完成至少一份课件解析。</p>}
+      <div className="focus-toolbar">
+        <button type="button" className="btn-primary" onClick={() => void extract()} disabled={!blueprint || usableMaterials.length === 0 || busy}>
+          {busy ? "正在整理…" : "从材料整理重点"}
+        </button>
+        {message && <p role="status">{message}</p>}
+      </div>
+      {snapshot && (
+        <div className="focus-content">
+          <p className="pill-meta">
             第 {snapshot.version} 版 · {snapshot.status === "confirmed" ? "已确认快照" : "待核对草稿"}
           </p>
           {snapshot.gaps.length > 0 && (
-            <div role="alert">
+            <div role="alert" className="gap-box">
               <h4>材料缺口</h4>
               <ul>
                 {snapshot.gaps.map((gap, index) => (
@@ -328,13 +335,16 @@ export function FocusReview({ course }: { course: Course }) {
             </ul>
           )}
           {snapshot.status === "draft" && (
-            <button
-              type="button"
-              onClick={() => void confirm()}
-              disabled={busy || snapshot.gaps.length > 0 || selectedIds.length === 0}
-            >
-              确认所选重点
-            </button>
+            <div className="focus-confirm-bar">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => void confirm()}
+                disabled={busy || snapshot.gaps.length > 0 || selectedIds.length === 0}
+              >
+                确认所选重点
+              </button>
+            </div>
           )}
         </div>
       )}

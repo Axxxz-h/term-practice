@@ -20,23 +20,23 @@ export function AnswerInput({
   const [limitNotice, setLimitNotice] = useState(false);
   const groupId = useId();
   if (control === "single_choice") {
-    return <fieldset disabled={disabled} aria-label="单选答案">
-      {options.map((option) => <label key={option}>
+    return <fieldset disabled={disabled} aria-label="单选答案" className="answer-options">
+      {options.map((option) => <label key={option} className="option-pill">
         <input type="radio" name={`single-choice-${groupId}`} checked={value === option} onChange={() => onChange(option)} /> {option}
       </label>)}
     </fieldset>;
   }
   if (control === "multi_select") {
     const selected = Array.isArray(value) ? value : [];
-    return <fieldset disabled={disabled} aria-label="多选答案">
-      {options.map((option) => <label key={option}>
+    return <fieldset disabled={disabled} aria-label="多选答案" className="answer-options">
+      {options.map((option) => <label key={option} className="option-pill">
         <input type="checkbox" checked={selected.includes(option)} onChange={(event) => onChange(event.target.checked ? [...selected, option] : selected.filter((item) => item !== option))} /> {option}
       </label>)}
     </fieldset>;
   }
   if (control === "true_false") {
-    return <fieldset disabled={disabled} aria-label="判断答案">
-      {[true, false].map((option) => <label key={String(option)}>
+    return <fieldset disabled={disabled} aria-label="判断答案" className="answer-options">
+      {[true, false].map((option) => <label key={String(option)} className="option-pill">
         <input type="radio" name={`true-false-${groupId}`} checked={value === option} onChange={() => onChange(option)} /> {option ? "正确" : "错误"}
       </label>)}
     </fieldset>;
@@ -44,7 +44,7 @@ export function AnswerInput({
   const text = typeof value === "string" ? value : "";
   const maxLength = control === "long_text" ? 8000 : 2000;
   const length = Array.from(text).length;
-  return <div>
+  return <div className="answer-text">
     <textarea
       aria-label="作答内容"
       value={text}

@@ -94,50 +94,63 @@ export function MaterialWorkspace({ course }: { course: Course }) {
 
   return (
     <section aria-labelledby="materials-heading">
-      <h3 id="materials-heading">{course.name} · 课程材料</h3>
-      <MaterialUpload courseId={course.id} onUploaded={addUploaded} />
-      {message && <p role="alert">{message}</p>}
-      {loading ? (
-        <p role="status">正在加载材料…</p>
-      ) : materials.length === 0 ? (
-        <p>还没有导入课件。</p>
-      ) : (
-        <ul aria-label="课程材料">
-          {materials.map((material) => (
-            <li key={material.id}>
-              <button type="button" onClick={() => void loadDetail(material.id)}>
-                {material.original_name} · 第 {material.version} 版
-              </button>
-              <ParseCoverage material={material} onChanged={() => updateMaterial(material.id)} />
-              <button type="button" onClick={() => setRemoveTarget(material)}>移除材料</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {active && (
+      <header className="tab-head">
         <div>
-          <h3>{active.original_name} · 第 {active.version} 版</h3>
-          <ParseCoverage material={active} onChanged={() => updateMaterial(active.id)} />
-          <SourcePreview
-            materialId={active.id}
-            chunks={active.source_chunks}
-            onSaved={() => {
-              void loadMaterials();
-              void loadDetail(active.id);
-            }}
-          />
-          {active.source_chunks.length >= active.source_chunk_limit && (
-            <button
-              type="button"
-              onClick={() =>
-                void loadDetail(active.id, active.source_chunks.length, true)
-              }
-            >
-              加载更多出处片段
-            </button>
-          )}
+          <p className="section-kicker">STEP 01 · SOURCE MATERIALS</p>
+          <h3 id="materials-heading">{course.name} · 课程材料</h3>
         </div>
-      )}
+        <p className="tab-lead">导入课件并核对解析结果。后续重点与模拟题只会引用这里确认过的材料内容。</p>
+      </header>
+      {message && <p role="alert">{message}</p>}
+      <div className="materials-layout">
+        <div className="stack">
+          <MaterialUpload courseId={course.id} onUploaded={addUploaded} />
+          <div className="panel material-list-panel">
+            {loading ? (
+              <p role="status">正在加载材料…</p>
+            ) : materials.length === 0 ? (
+              <p className="empty-state">还没有导入课件。</p>
+            ) : (
+              <ul aria-label="课程材料">
+                {materials.map((material) => (
+                  <li key={material.id}>
+                    <button type="button" onClick={() => void loadDetail(material.id)}>
+                      {material.original_name} · 第 {material.version} 版
+                    </button>
+                    <ParseCoverage material={material} onChanged={() => updateMaterial(material.id)} />
+                    <button type="button" className="btn-danger-ghost btn-sm" onClick={() => setRemoveTarget(material)}>移除材料</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+        {active && (
+          <div className="panel material-detail">
+            <h3>{active.original_name} · 第 {active.version} 版</h3>
+            <ParseCoverage material={active} onChanged={() => updateMaterial(active.id)} />
+            <SourcePreview
+              materialId={active.id}
+              chunks={active.source_chunks}
+              onSaved={() => {
+                void loadMaterials();
+                void loadDetail(active.id);
+              }}
+            />
+            {active.source_chunks.length >= active.source_chunk_limit && (
+              <button
+                type="button"
+                className="btn-ghost btn-sm"
+                onClick={() =>
+                  void loadDetail(active.id, active.source_chunks.length, true)
+                }
+              >
+                加载更多出处片段
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       {removeTarget && (
         <MaterialDeleteDialog
           material={removeTarget}

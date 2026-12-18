@@ -34,7 +34,7 @@ export function ExamPreview({ exam, onStart }: { exam: ExamSnapshot; onStart?: (
       <p>
         {exam.question_count} 题 · {exam.total_score} 分 · {exam.simulation ? "模拟题" : "试卷"}
       </p>
-      {onStart && <button type="button" onClick={onStart}>开始作答</button>}
+      {onStart && <button type="button" className="btn-primary" onClick={onStart}>开始作答</button>}
       <ol aria-label="模拟卷题目">
         {exam.questions.map((question) => (
           <li key={question.id}>

@@ -39,18 +39,26 @@ export function CourseCreateForm({ onCreated }: CourseCreateFormProps) {
   }
 
   return (
-    <form onSubmit={submit}>
-      <label htmlFor="course-name">课程名称</label>
-      <input
-        id="course-name"
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        maxLength={120}
-        required
-      />
-      <button type="submit" disabled={saving}>
-        {saving ? "创建中…" : "创建课程"}
-      </button>
+    <form onSubmit={submit} className="create-form">
+      <div>
+        <p className="section-kicker">NEW COURSE</p>
+        <h3>创建新课程</h3>
+        <p className="form-hint">给这门课起个名字，随后导入课件、确认重点并生成模拟卷。</p>
+      </div>
+      <label htmlFor="course-name" className="field-label">课程名称</label>
+      <div className="create-row">
+        <input
+          id="course-name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          maxLength={120}
+          required
+          placeholder="例如：数据结构 · 期末冲刺"
+        />
+        <button type="submit" className="btn-primary" disabled={saving}>
+          {saving ? "创建中…" : "创建课程"}
+        </button>
+      </div>
       {error && <p role="alert">{error}</p>}
     </form>
   );

@@ -43,7 +43,7 @@ export function ParseCoverage({ material, onChanged }: ParseCoverageProps) {
   }
 
   return (
-    <div aria-label={`${material.original_name} 解析覆盖`}>
+    <div aria-label={`${material.original_name} 解析覆盖`} className="coverage">
       <p>{labels[material.status]}</p>
       {material.coverage.total_units > 0 ? (
         <>

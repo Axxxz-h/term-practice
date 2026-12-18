@@ -16,15 +16,15 @@ export function ResultSummary({ attemptId }: { attemptId: string }) {
     if (response.ok) setResult(await response.json() as Result);
   }, [attemptId]);
   useEffect(() => { void load(); }, [load, refresh]);
-  if (!result) return <p role="status">正在整理参考评分…</p>;
+  if (!result) return <div className="loading-screen"><p role="status" className="loading-pill">正在整理参考评分…</p></div>;
   return <section aria-labelledby="result-summary-heading">
     <h4 id="result-summary-heading">参考评分</h4>
-    <p>{result.total_awarded}/{result.total_max} 分</p>
+    <p className="score-hero">{result.total_awarded}/{result.total_max} 分</p>
     <ol>{result.scores.map((score) => <li key={score.question_id}>
       第 {score.number} 题（{score.type_name}）：{score.excluded ? "已排除" : `${score.points_awarded}/${score.max_points} 分`} · {score.status === "needs_review" ? "待复核" : "已判分"}
       {score.status === "needs_review" && score.rubric.length > 0 && <RubricSelfCheck attemptId={attemptId} questionId={score.question_id} criteria={score.rubric} initialChecks={score.self_checks} onCreated={() => setRefresh((value) => value + 1)} />}
       {score.self_awarded_points !== null && <small>自评分：{score.self_awarded_points}/{score.max_points}</small>}
-      <button type="button" onClick={async () => {
+      <button type="button" className="btn-ghost btn-sm" onClick={async () => {
         await fetch(`${apiBase}/api/attempts/${attemptId}/review-items`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question_id: score.question_id, reason: "manual" }) });
         setRefresh((value) => value + 1);
       }}>手动加入复习</button>

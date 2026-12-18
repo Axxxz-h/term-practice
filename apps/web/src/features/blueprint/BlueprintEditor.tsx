@@ -304,14 +304,19 @@ export function BlueprintEditor({ course }: { course: Course }) {
   }
 
   return (
-    <section aria-labelledby="blueprint-heading">
-      <h3 id="blueprint-heading">{course.name} · 考试蓝图</h3>
-      <p>配置题型、题数和分值。系统会核对总分，并按每行设置分配难度题数。</p>
+    <section aria-labelledby="blueprint-heading" className="blueprint">
+      <header className="tab-head">
+        <div>
+          <p className="section-kicker">STEP 02 · EXAM BLUEPRINT</p>
+          <h3 id="blueprint-heading">{course.name} · 考试蓝图</h3>
+        </div>
+        <p className="tab-lead">配置题型、题数和分值。系统会核对总分，并按每行设置分配难度题数。</p>
+      </header>
       {loading ? (
         <p role="status">正在加载考试蓝图…</p>
       ) : (
         <>
-          <fieldset>
+          <fieldset className="form-card whole-settings">
             <legend>整卷设置</legend>
             <label>
               目标总分
@@ -366,7 +371,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
             </label>
           </fieldset>
 
-          <div aria-live="polite">
+          <div aria-live="polite" className="blueprint-summary">
             <p>当前题目合计：{totalQuestions} 题；按有效难度比例汇总。</p>
             <p>
               题目分值合计：{formatScore(totalScore)} / {targetScore || "0"} 分。
@@ -389,7 +394,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
               const rowScore = safeScore(row);
               const rowDifficulty = allocateDifficultyCounts(row.question_count, row.difficulty_percentages);
               return (
-                <fieldset key={row.id} aria-label={`题型 ${index + 1}`}>
+                <fieldset key={row.id} aria-label={`题型 ${index + 1}`} className="form-card blueprint-row">
                   <legend>题型 {index + 1}</legend>
                   <label>
                     题型名称
@@ -531,6 +536,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
                           </label>
                           <button
                             type="button"
+                            className="btn-danger-ghost btn-sm"
                             onClick={() =>
                               updateRow(index, {
                                 rubric_criteria: row.rubric_criteria.filter((_, itemIndex) => itemIndex !== criterionIndex),
@@ -543,6 +549,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
                       ))}
                       <button
                         type="button"
+                        className="btn-ghost btn-sm"
                         onClick={() =>
                           updateRow(index, {
                             rubric_criteria: [...row.rubric_criteria, { name: "新采分点", points: "0.5" }],
@@ -576,7 +583,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
                       </label>
                     </>
                   )}
-                  <button type="button" onClick={() => { changed(); setRows((current) => current.filter((_, i) => i !== index)); }}>
+                  <button type="button" className="btn-danger-ghost btn-sm" onClick={() => { changed(); setRows((current) => current.filter((_, i) => i !== index)); }}>
                     删除题型
                   </button>
                 </fieldset>
@@ -585,6 +592,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
           </div>
           <button
             type="button"
+            className="btn-ghost"
             onClick={() => {
               changed();
               setRows((current) => [...current, newCustomRow(`custom-${Date.now()}`)]);
@@ -596,7 +604,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
           {rows.length >= 10 && <p>每卷最多 10 个题型分组。</p>}
           {rows.length === 0 && <p role="alert">至少保留一种题型。</p>}
           {validation && (
-            <div aria-label="最近一次校验结果">
+            <div aria-label="最近一次校验结果" className="blueprint-validation">
               <p>{savedStatus === "validated" ? "最近保存版本已通过校验。" : "最近保存版本是草稿，请修正以下问题。"}</p>
               {validation.errors.length > 0 && (
                 <ul>
@@ -605,11 +613,13 @@ export function BlueprintEditor({ course }: { course: Course }) {
               )}
             </div>
           )}
-          {version !== null && <p>最近保存版本：第 {version} 版（{savedStatus === "validated" ? "已通过校验" : "待修正"}）</p>}
-          {message && <p role="status">{message}</p>}
-          <button type="button" onClick={() => void saveBlueprint()} disabled={saving}>
-            {saving ? "正在保存…" : "保存蓝图版本"}
-          </button>
+          <div className="blueprint-footer">
+            {version !== null && <p>最近保存版本：第 {version} 版（{savedStatus === "validated" ? "已通过校验" : "待修正"}）</p>}
+            {message && <p role="status">{message}</p>}
+            <button type="button" className="btn-primary" onClick={() => void saveBlueprint()} disabled={saving}>
+              {saving ? "正在保存…" : "保存蓝图版本"}
+            </button>
+          </div>
         </>
       )}
     </section>

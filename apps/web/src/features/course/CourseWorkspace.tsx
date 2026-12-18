@@ -47,62 +47,92 @@ export function CourseWorkspace() {
     return () => window.removeEventListener("online", refreshAfterReconnect);
   }, [loadCourses]);
 
-  if (loading && courses.length === 0 && !loadError) return <p role="status">正在加载课程…</p>;
-  if (loadError && courses.length === 0) return <p role="alert">{loadError}</p>;
+  if (loading && courses.length === 0 && !loadError) {
+    return <div className="loading-screen"><p role="status" className="loading-pill">正在加载课程…</p></div>;
+  }
+  if (loadError && courses.length === 0) {
+    return <div className="loading-screen"><p role="alert" className="loading-pill is-error">{loadError}</p></div>;
+  }
 
   return (
-    <section aria-labelledby="courses-heading">
-      <header>
-        <h2 id="courses-heading">我的课程</h2>
-      </header>
-      {loadError && <p role="alert">{loadError}</p>}
-      <CourseCreateForm onCreated={(course) => setCourses((current) => [course, ...current])} />
-      <CourseList courses={courses} onDelete={setSelected} onSelect={setSelectedCourse} />
-      {selectedCourse && (
-        <div>
-          <button type="button" onClick={() => setSelectedCourse(null)}>返回课程</button>
-          <nav aria-label="课程工作区">
-            <button
-              type="button"
-              aria-pressed={courseTab === "materials"}
-              onClick={() => setCourseTab("materials")}
-            >
-              材料管理
-            </button>
-            <button
-              type="button"
-              aria-pressed={courseTab === "blueprint"}
-              onClick={() => setCourseTab("blueprint")}
-            >
-              考试蓝图
-            </button>
-            <button
-              type="button"
-              aria-pressed={courseTab === "focus"}
-              onClick={() => setCourseTab("focus")}
-            >
-              重点确认
-            </button>
-            <button
-              type="button"
-              aria-pressed={courseTab === "exam"}
-              onClick={() => setCourseTab("exam")}
-            >
-              生成模拟卷
-            </button>
-          </nav>
-          {courseTab === "materials" ? (
-            <MaterialWorkspace course={selectedCourse} />
-          ) : courseTab === "blueprint" ? (
-            <BlueprintEditor course={selectedCourse} />
-          ) : courseTab === "focus" ? (
-            <FocusReview course={selectedCourse} />
-          ) : (
-            <ExamSetup key={selectedCourse.id} course={selectedCourse} />
-          )}
+    <section aria-labelledby="courses-heading" className="workspace">
+      {deletionNotice && <p role="status" className="notice-toast">删除请求已受理（{deletionNotice}）。</p>}
+      {!selectedCourse ? (
+        <div className="home-view">
+          <div className="home-grid">
+            <section className="panel courses-panel">
+              <header className="section-head">
+                <div>
+                  <p className="section-kicker">COURSE LIBRARY</p>
+                  <h2 id="courses-heading">我的课程</h2>
+                </div>
+                <span className="count-badge" aria-hidden="true">{courses.length} 门</span>
+              </header>
+              {loadError && <p role="alert">{loadError}</p>}
+              <CourseList courses={courses} onDelete={setSelected} onSelect={setSelectedCourse} />
+            </section>
+            <aside className="panel create-panel" aria-label="创建课程">
+              <CourseCreateForm onCreated={(course) => setCourses((current) => [course, ...current])} />
+            </aside>
+          </div>
+        </div>
+      ) : (
+        <div className="course-view">
+          <h2 id="courses-heading" className="sr-only">我的课程</h2>
+          <div className="workspace-bar panel">
+            <button type="button" className="btn-ghost" onClick={() => setSelectedCourse(null)}>返回课程</button>
+            <div className="course-title">
+              <p className="section-kicker">ACTIVE COURSE</p>
+              <h2>{selectedCourse.name}</h2>
+            </div>
+            <nav className="tabs" aria-label="课程工作区">
+              <button
+                type="button"
+                className="glass-tab"
+                aria-pressed={courseTab === "materials"}
+                onClick={() => setCourseTab("materials")}
+              >
+                材料管理
+              </button>
+              <button
+                type="button"
+                className="glass-tab"
+                aria-pressed={courseTab === "blueprint"}
+                onClick={() => setCourseTab("blueprint")}
+              >
+                考试蓝图
+              </button>
+              <button
+                type="button"
+                className="glass-tab"
+                aria-pressed={courseTab === "focus"}
+                onClick={() => setCourseTab("focus")}
+              >
+                重点确认
+              </button>
+              <button
+                type="button"
+                className="glass-tab"
+                aria-pressed={courseTab === "exam"}
+                onClick={() => setCourseTab("exam")}
+              >
+                生成模拟卷
+              </button>
+            </nav>
+          </div>
+          <div className="tab-content">
+            {courseTab === "materials" ? (
+              <MaterialWorkspace course={selectedCourse} />
+            ) : courseTab === "blueprint" ? (
+              <BlueprintEditor course={selectedCourse} />
+            ) : courseTab === "focus" ? (
+              <FocusReview course={selectedCourse} />
+            ) : (
+              <ExamSetup key={selectedCourse.id} course={selectedCourse} />
+            )}
+          </div>
         </div>
       )}
-      {deletionNotice && <p role="status">删除请求已受理（{deletionNotice}）。</p>}
       {selected && (
         <CourseDeleteDialog
           course={selected}

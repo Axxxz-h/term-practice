@@ -74,10 +74,10 @@ export function MaterialUpload({ courseId, onUploaded }: MaterialUploadProps) {
   }
 
   return (
-    <section aria-labelledby="material-upload-heading">
+    <section aria-labelledby="material-upload-heading" className="material-upload">
       <h3 id="material-upload-heading">导入课件</h3>
       <p>支持 PDF、PPTX、DOCX。单份不超过 30 MiB；每门课程最多保留 10 个文件版本、总计 100 MiB。</p>
-      {policy?.external_model_processing && <div>
+      {policy?.external_model_processing && <div className="upload-note">
         <p>
           生成模拟题时，系统会把本课程相关的课件片段发送给 {policy.provider_label ?? "外部模型服务"}。
           请在上传前确认你有权使用这些材料，并了解该服务的数据处理条款；不要上传包含身份证号、联系方式等个人敏感信息的材料。
@@ -91,7 +91,7 @@ export function MaterialUpload({ courseId, onUploaded }: MaterialUploadProps) {
           我已阅读并同意按上述方式处理课件片段
         </label>
       </div>}
-      <label>
+      <label className="file-picker">
         选择文件
         <input
           aria-label="选择课件文件"

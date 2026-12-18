@@ -23,6 +23,6 @@ export function RubricSelfCheck({ attemptId, questionId, criteria, initialChecks
       <input type="checkbox" checked={checks[index] ?? false} onChange={(event) => setChecks((current) => current.map((checked, itemIndex) => itemIndex === index ? event.target.checked : checked))} />
       {criterion.name} · {criterion.points} 分
     </label>)}
-    <button type="button" onClick={() => void mark()} disabled={busy}>{busy ? "保存中…" : "保存自评"}</button>
+    <button type="button" className="btn-primary btn-sm" onClick={() => void mark()} disabled={busy}>{busy ? "保存中…" : "保存自评"}</button>
   </fieldset>;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import type { Course } from "./CourseList";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
@@ -38,24 +39,25 @@ export function CourseDeleteDialog({ course, onClose, onDeleted }: CourseDeleteD
     }
   }
 
-  return (
+  const dialog = (
     <section role="dialog" aria-modal="true" aria-labelledby="delete-course-title">
       <h2 id="delete-course-title">{accepted ? "删除请求已受理" : `删除“${course.name}”？`}</h2>
       {accepted ? (
         <>
           <p role="status">课程已从列表移除，后台正在清理相关数据。</p>
-          <button type="button" onClick={onClose}>关闭</button>
+          <button type="button" className="btn-primary" onClick={onClose}>关闭</button>
         </>
       ) : (
         <>
           <p>删除后课程将立即无法访问，相关数据会在后台清理。</p>
-          <button type="button" onClick={confirmDelete} disabled={deleting}>
+          <button type="button" className="btn-danger" onClick={confirmDelete} disabled={deleting}>
             {deleting ? "提交中…" : "确认删除"}
           </button>
-          <button type="button" onClick={onClose} disabled={deleting}>取消</button>
+          <button type="button" className="btn-ghost" onClick={onClose} disabled={deleting}>取消</button>
           {error && <p role="alert">{error}</p>}
         </>
       )}
     </section>
   );
+  return typeof document === "undefined" ? dialog : createPortal(dialog, document.body);
 }

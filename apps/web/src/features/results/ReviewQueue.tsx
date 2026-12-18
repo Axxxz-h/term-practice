@@ -1,8 +1,8 @@
 "use client";
 
 export function ReviewQueue({ items }: { items: Array<{ id: string; question_id: string; review_reason: string }> }) {
-  if (items.length === 0) return <p>当前没有复习清单。</p>;
-  return <section aria-labelledby="review-queue-heading"><h4 id="review-queue-heading">待复习清单</h4><ul>{items.map((item) => <li key={item.id}>第 {item.question_id} 题 · {label(item.review_reason)}</li>)}</ul></section>;
+  if (items.length === 0) return <p className="review-empty">当前没有复习清单。</p>;
+  return <section aria-labelledby="review-queue-heading" className="review-queue"><h4 id="review-queue-heading">待复习清单</h4><ul>{items.map((item) => <li key={item.id}>第 {item.question_id} 题 · {label(item.review_reason)}</li>)}</ul></section>;
 }
 
 function label(reason: string) {

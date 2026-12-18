@@ -40,6 +40,7 @@
 - 真实环境端到端（2026-12-18，`apps/web` 生产构建 + 本机 FastAPI/worker/PostgreSQL/Redis/S3 mock，`MODEL_PROVIDER=fake`）：无登录打开课程列表 → 创建课程 → 上传 3 页中文 PDF 并解析完成 → 查看片段 → 保存考试蓝图 → 从材料整理重点（提取 40 个草稿点、确认 3 个）→ 生成模拟卷 → 独立作答 2 道单选 → 提交后 4/4 分 → 手动加入复习清单并显示 → 删除课程。过程中暴露并修复单选 radio 跨题互斥问题，复测 `ALL STEPS PASSED` 且无网络错误。
 - TypeScript `tsc --noEmit`：通过。
 - Playwright 全量：18 passed，覆盖 Chromium 与 Edge；其中 `attempt-expiry.spec.ts` 验证刷新后倒计时按服务端时间与固定截止时间继续，不因页面重载而重置。
+- 视觉改版回归（2026-12-18）：Liquid Glass 设计系统与 Apple/NASA 风格排版上线后，Web 单测 22 passed、`tsc --noEmit` 与 Next 生产构建通过；Playwright 18 passed（默认命令，Chromium + Edge）；真实后端全流程脚本通过且无网络或控制台错误，覆盖无登录建课、上传解析、蓝图、重点确认、组卷、作答评分、手动复习与删课。
 - Next.js production build：通过。
 - Compose YAML 解析：通过。
 - 性能清单 CLI：100 条请求，课程类型按概念 34、计算 33、案例 33 分配；自动生成三份 100 页可读合成 PDF 并写入样本路径。

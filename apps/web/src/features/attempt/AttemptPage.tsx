@@ -111,8 +111,9 @@ export function AttemptPage({ attemptId, courseId }: { attemptId: string; course
   }, [attempt, submit]);
 
   const answers = useMemo(() => new Map((attempt?.answers ?? []).map((item) => [item.question_id, item.answer])), [attempt?.answers]);
-  if (!attempt) return <p role="status">{message || "正在加载作答页面…"}</p>;
+  if (!attempt) return <div className="loading-screen"><p role="status" className="loading-pill">{message || "正在加载作答页面…"}</p></div>;
   if (submitted) return <section aria-labelledby="attempt-result-heading">
+    <p className="section-kicker">ATTEMPT COMPLETE</p>
     <h3 id="attempt-result-heading">本次作答已结束</h3>
     <p>{message || (attempt.timed_out ? "已到时，按服务器收到的答案结算。" : "已提交。")}</p>
     {Object.keys(offlineDrafts).length > 0 && <section aria-label="未同步草稿复盘">
@@ -128,13 +129,18 @@ export function AttemptPage({ attemptId, courseId }: { attemptId: string; course
   </section>;
 
   return <section aria-labelledby="attempt-heading">
-    <h3 id="attempt-heading">开始作答</h3>
-    {remaining !== null && <p role="timer">剩余 {Math.floor(remaining / 60)} 分 {remaining % 60} 秒</p>}
+    <div className="attempt-bar">
+      <div>
+        <p className="section-kicker">EXAM IN PROGRESS</p>
+        <h3 id="attempt-heading">开始作答</h3>
+      </div>
+      {remaining !== null && <p role="timer" className="timer-pill">剩余 {Math.floor(remaining / 60)} 分 {remaining % 60} 秒</p>}
+    </div>
     {message && <p role="status">{message}</p>}
     <ol>
       {attempt.questions.map((question) => <AttemptQuestionView key={question.id} courseId={courseId} attemptId={attempt.id} question={question} initialAnswer={answers.get(question.id)} onDraft={onDraft} disabled={false} />)}
     </ol>
-    <button type="button" onClick={() => void submit(true).catch((error) => setMessage(error instanceof Error ? error.message : "交卷失败。"))}>提交试卷</button>
+    <button type="button" className="btn-primary" onClick={() => void submit(true).catch((error) => setMessage(error instanceof Error ? error.message : "交卷失败。"))}>提交试卷</button>
   </section>;
 }
 

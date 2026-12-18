@@ -70,15 +70,16 @@ export function ExamBuildProgress({
       <p role="status">
         {job.status === "queued" ? "任务已排队" : `${job.completed_questions}/{job.total_questions} 题已完成（${progress}%）`}
       </p>
+      <div className="build-bar" aria-hidden="true"><span style={{ width: `${progress}%` }} /></div>
       {job.status === "failed" && job.gaps.length > 0 && (
-        <div role="alert">
+        <div role="alert" className="gap-box">
           <h4>生成缺口</h4>
           <ul>{job.gaps.map((gap, index) => <li key={`${gap.code}-${index}`}>{gap.message}</li>)}</ul>
         </div>
       )}
       {job.status === "canceled" && <p role="status">组卷已取消，未发布试卷。</p>}
       {(job.status === "queued" || job.status === "active") && (
-        <button type="button" onClick={onCancel}>取消组卷</button>
+        <button type="button" className="btn-ghost btn-sm" onClick={onCancel}>取消组卷</button>
       )}
     </section>
   );

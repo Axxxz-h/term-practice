@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import type { Material } from "./types";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
@@ -39,13 +40,14 @@ export function MaterialDeleteDialog({
     }
   }
 
-  return (
+  const dialog = (
     <div role="dialog" aria-modal="true" aria-labelledby="remove-material-heading">
       <h3 id="remove-material-heading">移除“{material.original_name}”？</h3>
       <p>将删除这份材料及其出处片段。如果它有旧版本，旧版本会恢复为当前材料。</p>
       {error && <p role="alert">{error}</p>}
-      <button type="button" disabled={busy} onClick={onClose}>保留材料</button>
-      <button type="button" disabled={busy} onClick={remove}>确认移除</button>
+      <button type="button" className="btn-ghost" disabled={busy} onClick={onClose}>保留材料</button>
+      <button type="button" className="btn-danger" disabled={busy} onClick={remove}>确认移除</button>
     </div>
   );
+  return typeof document === "undefined" ? dialog : createPortal(dialog, document.body);
 }

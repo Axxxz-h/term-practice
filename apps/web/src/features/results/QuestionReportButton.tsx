@@ -15,11 +15,11 @@ export function QuestionReportButton({ attemptId, questionId, onReported }: { at
     });
     if (response.ok) { setOpen(false); onReported(); }
   }
-  if (!open) return <button type="button" onClick={() => setOpen(true)}>题目或答案有问题</button>;
+  if (!open) return <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(true)}>题目或答案有问题</button>;
   return <div>
     <label>问题说明 <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={2000} /></label>
     <label><input type="checkbox" checked={exclude} onChange={(event) => setExclude(event.target.checked)} /> 从本次参考分排除</label>
-    <button type="button" disabled={!reason.trim()} onClick={() => void report()}>提交问题</button>
-    <button type="button" onClick={() => setOpen(false)}>取消</button>
+    <button type="button" className="btn-primary btn-sm" disabled={!reason.trim()} onClick={() => void report()}>提交问题</button>
+    <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(false)}>取消</button>
   </div>;
 }

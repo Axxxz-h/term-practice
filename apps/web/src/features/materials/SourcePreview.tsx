@@ -134,7 +134,7 @@ function SourceChunkCard({
               />
               我已对照原课件确认这段文字
             </label>
-            <button type="button" disabled={busy || !canSave} onClick={saveTranscription}>
+            <button type="button" className="btn-primary btn-sm" disabled={busy || !canSave} onClick={saveTranscription}>
               保存确认内容
             </button>
             {!canSave && (

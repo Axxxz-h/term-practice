@@ -6,6 +6,8 @@ export default defineConfig({
   testDir: ".",
   testMatch: ["e2e/**/*.spec.ts", "tests/e2e/**/*.spec.ts"],
   fullyParallel: true,
+  workers: 2,
+  timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
   reporter: "list",
   use: {
