@@ -7,6 +7,7 @@ from app.core.database import Base
 from app.core.settings import Settings
 from app.domain import (  # noqa: F401
     auth,
+    attempt,
     blueprint,
     course,
     deletion,

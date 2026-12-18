@@ -40,7 +40,6 @@ export function ExamBuildProgress({
         });
         if (!response.ok || stopped) return;
         const next = (await response.json()) as ExamBuildJob;
-        onUpdate(next);
         if (next.status === "completed" && next.exam_id && !finishedRef.current) {
           finishedRef.current = true;
           const examResponse = await fetch(`${apiBase}/api/courses/${courseId}/exams/${next.exam_id}`, {
@@ -49,6 +48,7 @@ export function ExamBuildProgress({
           });
           if (examResponse.ok && !stopped) onExam((await examResponse.json()) as ExamSnapshot);
         }
+        if (!stopped) onUpdate(next);
       } catch {
         // Keep the task visible; the next poll can recover from a transient network error.
       }

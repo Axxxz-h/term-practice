@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.routes.attempts import router as attempts_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.blueprints import router as blueprints_router
 from app.api.routes.courses import router as courses_router
@@ -14,6 +15,7 @@ router.include_router(materials_router)
 router.include_router(blueprints_router)
 router.include_router(focus_router)
 router.include_router(exams_router)
+router.include_router(attempts_router)
 
 
 @router.get("/health", tags=["system"])

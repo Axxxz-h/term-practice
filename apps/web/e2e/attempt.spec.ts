@@ -1,0 +1,45 @@
+import { expect, test } from "@playwright/test";
+
+test("A10/A13 answers on a narrow screen and submits only synced server answers", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.route("**/api/courses", (route) => route.fulfill({ json: [{ id: "course-1", name: "通识课", created_at: 1 }] }));
+  await page.route("**/api/courses/course-1/blueprints/latest", (route) => route.fulfill({ json: {
+    id: "blueprint-1", version: 1, status: "validated", payload: { target_score: "2", duration_minutes: 30, exam_scope: "第一章", rows: [{ type_name: "简答题", question_count: 1 }] },
+  } }));
+  await page.route("**/api/courses/course-1/focus/latest", (route) => route.fulfill({ json: {
+    id: "focus-1", version: 1, status: "confirmed", material_version_ids: ["material-1"], gaps: [],
+  } }));
+  await page.route("**/api/courses/course-1/materials", (route) => route.fulfill({ json: [{ id: "material-1", is_current: true, status: "completed", original_name: "lecture.pdf", coverage: { total_units: 1, parsed_units: 1, needs_confirmation_units: 0, failed_units: 0, percent: 100 } }] }));
+  await page.route("**/api/courses/course-1/exams", (route) => route.fulfill({ status: 202, json: {
+    id: "job-1", status: "queued", completed_questions: 0, total_questions: 1, gaps: [], exam_id: null,
+  } }));
+  await page.route("**/api/courses/course-1/exam-jobs/job-1", (route) => route.fulfill({ json: {
+    id: "job-1", status: "completed", completed_questions: 1, total_questions: 1, gaps: [], exam_id: "exam-1",
+  } }));
+  await page.route("**/api/courses/course-1/exams/exam-1", (route) => route.fulfill({ json: {
+    id: "exam-1", status: "published", simulation: true, total_score: "2", question_count: 1,
+    questions: [{ id: "question-1", number: 1, type_name: "简答题", control: "long_text", scoring_mode: "rubric", text: "解释概念", points: "2", difficulty: "基础", options: [], evidence: [] }],
+  } }));
+  await page.route("**/api/courses/course-1/exams/exam-1/attempts", (route) => route.fulfill({ status: 201, json: { id: "attempt-1" } }));
+  await page.route("**/api/attempts/attempt-1", (route) => route.fulfill({ json: {
+    id: "attempt-1", status: "in_progress", started_at: 100, deadline_at: 1000, server_time: 100, timed_out: false, answers: [],
+    questions: [{ id: "question-1", number: 1, type_name: "简答题", control: "long_text", text: "解释概念", points: "2", options: [] }],
+  } }));
+  await page.route("**/api/attempts/attempt-1/answers", async (route) => {
+    await route.fulfill({ json: { version: 1, answer: (route.request().postDataJSON() as { answer: string }).answer } });
+  });
+  await page.route("**/api/attempts/attempt-1/submit", (route) => route.fulfill({ json: {
+    id: "result-1", timed_out: false, answered_count: 1, total_questions: 1, answers: [], submitted_at: 101,
+  } }));
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "打开材料" }).click();
+  await page.getByRole("navigation", { name: "课程工作区" }).getByRole("button", { name: "生成模拟卷" }).click();
+  await page.getByRole("button", { name: "生成模拟卷", exact: true }).last().click();
+  await page.getByRole("button", { name: "开始作答" }).click();
+  const answer = await page.getByLabel("作答内容");
+  await answer.fill("一段较长的答案，手机端也能继续编辑。");
+  await expect(page.getByText("已同步")).toBeVisible();
+  await page.getByRole("button", { name: "提交试卷" }).click();
+  await expect(page.getByText("已交卷，已收到 1/1 题答案。")).toBeVisible();
+});

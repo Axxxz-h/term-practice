@@ -8,6 +8,7 @@ from app.api.router import router
 from app.core.database import create_database_engine
 from app.core.settings import Settings
 from app.domain import (  # noqa: F401
+    attempt,
     auth,
     blueprint,
     course,

@@ -265,12 +265,12 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 
 **接口：** `save_answer(user_id, attempt_id, answer) -> AttemptAnswer`；`submit_attempt(user_id, attempt_id, idempotency_key) -> AttemptResult`。截止时间以服务端 UTC 时间计算。
 
-- [ ] 写测试：未授权答题、每题答案版本、重复 `idempotency_key`、到期后刷新和截止后写入拒绝。
-- [ ] 实现短文本/长文本/数值输入控件及 2,000/8,000 Unicode 码点限制，超限不截断。
-- [ ] 自动保存并显式显示“仅在本机/已同步”；断网恢复时保留草稿，刷新后同步状态可恢复。
-- [ ] 实现服务器端计时、到期提交已收到答案、到期后草稿仅复盘不改成绩。
-- [ ] 写 Playwright 流程，验证 A10/A13、手机输入法与提交按钮可见性。
-- [ ] 运行 `pytest services/api/tests/unit/test_attempt_timer.py services/api/tests/integration/test_attempt_submit.py -q` 和 `pnpm --dir apps/web exec playwright test tests/e2e/attempt.spec.ts`。
+- [x] 写测试：未授权答题、每题答案版本、重复 `idempotency_key`、到期后刷新和截止后写入拒绝。
+- [x] 实现短文本/长文本/数值输入控件及 2,000/8,000 Unicode 码点限制，超限不截断。
+- [x] 自动保存并显式显示“仅在本机/已同步”；断网恢复时保留草稿，刷新后同步状态可恢复。
+- [x] 实现服务器端计时、到期提交已收到答案、到期后草稿仅复盘不改成绩。
+- [x] 写 Playwright 流程，验证 A10/A13、手机输入法与提交按钮可见性。
+- [x] 运行 `pytest services/api/tests/unit/test_attempt_timer.py services/api/tests/integration/test_attempt_submit.py -q` 和 `pnpm --dir apps/web exec playwright test e2e/attempt.spec.ts`。
 
 ## Task 8: 客观判分、主观参考评分、举报与错题复习
 

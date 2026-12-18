@@ -27,13 +27,14 @@ export interface ExamSnapshot {
   questions: ExamQuestion[];
 }
 
-export function ExamPreview({ exam }: { exam: ExamSnapshot }) {
+export function ExamPreview({ exam, onStart }: { exam: ExamSnapshot; onStart?: () => void }) {
   return (
     <section aria-labelledby="exam-preview-heading">
       <h3 id="exam-preview-heading">模拟卷预览</h3>
       <p>
         {exam.question_count} 题 · {exam.total_score} 分 · {exam.simulation ? "模拟题" : "试卷"}
       </p>
+      {onStart && <button type="button" onClick={onStart}>开始作答</button>}
       <ol aria-label="模拟卷题目">
         {exam.questions.map((question) => (
           <li key={question.id}>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Course } from "../course/CourseList";
 import { ExamBuildProgress, type ExamBuildJob } from "./ExamBuildProgress";
 import { ExamPreview, type ExamSnapshot } from "./ExamPreview";
+import { AttemptPage } from "../attempt/AttemptPage";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -41,6 +42,7 @@ export function ExamSetup({ course }: { course: Course }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [attemptId, setAttemptId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,6 +111,18 @@ export function ExamSetup({ course }: { course: Course }) {
     setJob((current) => current ? { ...current, status: "canceled" } : current);
   }
 
+  async function startAttempt() {
+    if (!exam) return;
+    setMessage("");
+    try {
+      const response = await fetch(`${apiBase}/api/courses/${course.id}/exams/${exam.id}/attempts`, { method: "POST", credentials: "include" });
+      const payload = await jsonOrThrow<{ id: string }>(response);
+      setAttemptId(payload.id);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "无法开始作答。");
+    }
+  }
+
   if (loading) return <p role="status">正在加载组卷配置…</p>;
   const usableMaterialCount = materials.filter((item) => item.is_current && ["completed", "parsed"].includes(item.status)).length;
   return (
@@ -123,7 +137,8 @@ export function ExamSetup({ course }: { course: Course }) {
       </button>
       {message && <p role="status">{message}</p>}
       {job && !exam && <ExamBuildProgress courseId={course.id} job={job} onUpdate={updateJob} onExam={receiveExam} onCancel={() => void cancel()} />}
-      {exam && <ExamPreview exam={exam} />}
+      {exam && !attemptId && <ExamPreview exam={exam} onStart={() => void startAttempt()} />}
+      {attemptId && <AttemptPage attemptId={attemptId} />}
     </section>
   );
 }

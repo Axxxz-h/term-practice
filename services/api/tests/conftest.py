@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.database import Base
 from app.core.settings import Settings
 from app.domain import (  # noqa: F401
+    attempt,
     auth,
     blueprint,
     course,
