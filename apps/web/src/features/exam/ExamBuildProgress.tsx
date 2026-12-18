@@ -66,7 +66,9 @@ export function ExamBuildProgress({
     : 0;
   return (
     <section aria-labelledby="exam-build-heading">
-      <h3 id="exam-build-heading">正在生成模拟卷</h3>
+      <h3 id="exam-build-heading">
+        {job.status === "failed" ? "模拟卷生成失败" : job.status === "canceled" ? "组卷已取消" : "正在生成模拟卷"}
+      </h3>
       <p role="status">
         {job.status === "queued" ? "任务已排队" : `${job.completed_questions}/${job.total_questions} 题已完成（${progress}%）`}
       </p>

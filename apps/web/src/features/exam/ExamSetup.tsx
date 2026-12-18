@@ -138,7 +138,19 @@ export function ExamSetup({ course }: { course: Course }) {
     }
   }
 
-  if (attemptId) return <AttemptPage attemptId={attemptId} courseId={course.id} />;
+  if (attemptId) {
+    return (
+      <AttemptPage
+        attemptId={attemptId}
+        courseId={course.id}
+        onExit={(reason) => {
+          setAttemptId(null);
+          setJob(null);
+          setMessage(reason ?? "");
+        }}
+      />
+    );
+  }
   const usableMaterialCount = materials.filter((item) => item.is_current && ["completed", "parsed"].includes(item.status)).length;
   const blueprintReady = Boolean(blueprint && blueprint.status === "validated");
   const focusReady = Boolean(focus && focus.status === "confirmed" && !focus.gaps.length);

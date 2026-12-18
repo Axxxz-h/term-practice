@@ -1992,6 +1992,25 @@ section[aria-label="材料出处"] li > p {
   gap: 14px;
 }
 
+.report-done {
+  color: var(--mint);
+  font-size: 13px;
+}
+
+.attempt-recover {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.attempt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
 .exam-keep-note {
   padding: 12px 14px;
   border-radius: var(--r-sm);

@@ -15,35 +15,68 @@ interface AttemptSnapshot {
   questions: AttemptQuestion[]; answers: AttemptAnswer[]; answered_count?: number; total_questions?: number;
 }
 
-export function AttemptPage({ attemptId, courseId }: { attemptId: string; courseId: string }) {
+export function AttemptPage({
+  attemptId,
+  courseId,
+  onExit,
+}: {
+  attemptId: string;
+  courseId: string;
+  onExit?: (reason?: string) => void;
+}) {
   const [attempt, setAttempt] = useState<AttemptSnapshot | null>(null);
   const [message, setMessage] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, AnswerValue>>({});
   const [offlineDrafts, setOfflineDrafts] = useState<Record<string, AnswerValue>>({});
   const expiryRequestSent = useRef(false);
+  const onExitRef = useRef(onExit);
+  useEffect(() => { onExitRef.current = onExit; }, [onExit]);
 
   const load = useCallback(async () => {
     const response = await fetch(`${apiBase}/api/attempts/${attemptId}`, { credentials: "include", cache: "no-store" });
+    if (response.status === 404 || response.status === 403) {
+      onExitRef.current?.("之前的作答记录已失效，请重新开始作答。");
+      return null;
+    }
     if (!response.ok) throw new Error("暂时无法加载作答页面。");
     const next = await response.json() as AttemptSnapshot;
     setAttempt(next);
     setSubmitted(next.status !== "in_progress");
+    setLoadFailed(false);
     return next;
   }, [attemptId]);
 
-  useEffect(() => { void load().catch((error) => setMessage(error instanceof Error ? error.message : "加载失败。")); }, [load]);
+  const retryLoad = useCallback(() => {
+    setLoadFailed(false);
+    setMessage("");
+    void load().catch((error) => {
+      setLoadFailed(true);
+      setMessage(error instanceof Error ? error.message : "加载失败。");
+    });
+  }, [load]);
+
+  useEffect(() => {
+    void load().catch((error) => {
+      setLoadFailed(true);
+      setMessage(error instanceof Error ? error.message : "加载失败。");
+    });
+  }, [load]);
 
   useEffect(() => {
     const refreshAfterReconnect = () => {
       void load()
         .then(() => setMessage(""))
-        .catch((error) => setMessage(error instanceof Error ? error.message : "恢复连接后无法同步作答状态。"));
+        .catch((error) => {
+          if (!attempt) setLoadFailed(true);
+          setMessage(error instanceof Error ? error.message : "恢复连接后无法同步作答状态。");
+        });
     };
     window.addEventListener("online", refreshAfterReconnect);
     return () => window.removeEventListener("online", refreshAfterReconnect);
-  }, [load]);
+  }, [attempt, load]);
 
   useEffect(() => {
     if (!attempt || attempt.status === "in_progress") return;
@@ -111,7 +144,15 @@ export function AttemptPage({ attemptId, courseId }: { attemptId: string; course
   }, [attempt, submit]);
 
   const answers = useMemo(() => new Map((attempt?.answers ?? []).map((item) => [item.question_id, item.answer])), [attempt?.answers]);
-  if (!attempt) return <div className="loading-screen"><p role="status" className="loading-pill">{message || "正在加载作答页面…"}</p></div>;
+  if (!attempt) return <div className="loading-screen">
+    <p role="status" className="loading-pill">{message || "正在加载作答页面…"}</p>
+    {loadFailed && (
+      <div className="attempt-recover">
+        <button type="button" className="btn-ghost btn-sm" onClick={retryLoad}>重试</button>
+        {onExit && <button type="button" className="btn-ghost btn-sm" onClick={() => onExit()}>返回模拟卷</button>}
+      </div>
+    )}
+  </div>;
   if (submitted) return <section aria-labelledby="attempt-result-heading">
     <p className="section-kicker">ATTEMPT COMPLETE</p>
     <h3 id="attempt-result-heading">本次作答已结束</h3>
@@ -126,6 +167,11 @@ export function AttemptPage({ attemptId, courseId }: { attemptId: string; course
       ))}
     </section>}
     <ResultSummary attemptId={attemptId} />
+    {onExit && (
+      <div className="attempt-actions">
+        <button type="button" className="btn-ghost" onClick={() => onExit()}>返回模拟卷</button>
+      </div>
+    )}
   </section>;
 
   return <section aria-labelledby="attempt-heading">
