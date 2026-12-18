@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
 type Answer = string | string[] | boolean | null;
 
@@ -18,10 +18,11 @@ export function AnswerInput({
   disabled?: boolean;
 }) {
   const [limitNotice, setLimitNotice] = useState(false);
+  const groupId = useId();
   if (control === "single_choice") {
     return <fieldset disabled={disabled} aria-label="单选答案">
       {options.map((option) => <label key={option}>
-        <input type="radio" name="single-choice" checked={value === option} onChange={() => onChange(option)} /> {option}
+        <input type="radio" name={`single-choice-${groupId}`} checked={value === option} onChange={() => onChange(option)} /> {option}
       </label>)}
     </fieldset>;
   }
@@ -36,7 +37,7 @@ export function AnswerInput({
   if (control === "true_false") {
     return <fieldset disabled={disabled} aria-label="判断答案">
       {[true, false].map((option) => <label key={String(option)}>
-        <input type="radio" name="true-false" checked={value === option} onChange={() => onChange(option)} /> {option ? "正确" : "错误"}
+        <input type="radio" name={`true-false-${groupId}`} checked={value === option} onChange={() => onChange(option)} /> {option ? "正确" : "错误"}
       </label>)}
     </fieldset>;
   }

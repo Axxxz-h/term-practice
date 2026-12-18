@@ -50,4 +50,31 @@ describe("attempt flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "提交试卷" }));
     expect(await screen.findByText("已交卷，已收到 1/1 题答案。" )).toBeTruthy();
   });
+
+  it("keeps single-choice selections of different questions independent", async () => {
+    const active = {
+      id: "attempt-2", status: "in_progress", deadline_at: null, server_time: 100,
+      timed_out: false, answers: [],
+      questions: [
+        { id: "q1", number: 1, type_name: "单项选择", control: "single_choice", text: "第一题", points: "2", options: ["甲", "乙"] },
+        { id: "q2", number: 2, type_name: "单项选择", control: "single_choice", text: "第二题", points: "2", options: ["丙", "丁"] },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/attempts/attempt-2")) return { ok: true, json: async () => active } as Response;
+      if (url.endsWith("/answers")) return { ok: true, json: async () => ({ version: 1 }) } as Response;
+      throw new Error(`Unexpected request: ${url}`);
+    }));
+
+    render(<AttemptPage attemptId="attempt-2" courseId="course-1" />);
+    const groups = await screen.findAllByRole("group", { name: "单选答案" });
+    const firstQuestionFirstOption = groups[0].querySelectorAll("input")[0] as HTMLInputElement;
+    const secondQuestionFirstOption = groups[1].querySelectorAll("input")[0] as HTMLInputElement;
+    fireEvent.click(firstQuestionFirstOption);
+    fireEvent.click(secondQuestionFirstOption);
+
+    expect(firstQuestionFirstOption.checked).toBe(true);
+    expect(secondQuestionFirstOption.checked).toBe(true);
+  });
 });

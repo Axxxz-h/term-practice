@@ -36,7 +36,8 @@
 - 后端全量 `pytest -q`（含模型适配器、上传同意留存和组卷时的同意校验）：152 passed；移除账号功能后 144 passed（删除账号会话测试与不再适用的多用户隔离用例）。
 - Ruff `check app tests scripts`：通过。
 - SQLite 上执行 Alembic `upgrade head`：通过，升级至 `0010_local_owner`；`alembic check` 无差异；本地 PostgreSQL 同步升级成功。
-- Web 单测：8 个文件、20 tests passed。
+- Web 单测：8 个文件、22 tests passed。
+- 真实环境端到端（2026-12-18，`apps/web` 生产构建 + 本机 FastAPI/worker/PostgreSQL/Redis/S3 mock，`MODEL_PROVIDER=fake`）：无登录打开课程列表 → 创建课程 → 上传 3 页中文 PDF 并解析完成 → 查看片段 → 保存考试蓝图 → 从材料整理重点（提取 40 个草稿点、确认 3 个）→ 生成模拟卷 → 独立作答 2 道单选 → 提交后 4/4 分 → 手动加入复习清单并显示 → 删除课程。过程中暴露并修复单选 radio 跨题互斥问题，复测 `ALL STEPS PASSED` 且无网络错误。
 - TypeScript `tsc --noEmit`：通过。
 - Playwright 全量：18 passed，覆盖 Chromium 与 Edge；其中 `attempt-expiry.spec.ts` 验证刷新后倒计时按服务端时间与固定截止时间继续，不因页面重载而重置。
 - Next.js production build：通过。
