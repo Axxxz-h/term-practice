@@ -235,20 +235,20 @@ def allocate_difficulty(question_count: int, percentages: tuple[int, int, int]) 
 
 本任务定义 `QuestionReportLookup` 协议，组卷校验只询问题目是否有有效举报；本任务测试使用 fake lookup。举报表与真实存储在任务 8 实现。
 
-- [ ] 建 deterministic FakeModelProvider；先测 JSON 结构解析、超时和无效内容响应。
-- [ ] 写单题校验测试：缺出处、来源不存在、答案不匹配、量表分值不等于题分时拒绝。
-- [ ] 写整卷校验测试：总分、题型数目、题数和难度整数与蓝图任一不符都拒绝。
-- [ ] 写重试测试：首次生成后最多再试两次；第三次仍失败则返回明确 gap。
-- [ ] 写任务终态测试：取消后没有新模型调用；在途响应晚到时丢弃结果。
-- [ ] 写幂等测试：同一个 generation key 的重复请求不会创建第二张试卷。
-- [ ] 实现模型供应商端口；每个请求仅接受一个 `QuestionDraft` schema 和证据片段集合。
-- [ ] 实现来源检索：题型、重点必须属于当前课程；无适配证据返回 gap，不跨课程查询。
-- [ ] 实现单题生成；QuestionDraft 中题面、答案、解析和量表均绑定对应 evidence ids。
-- [ ] 实现整卷 validator；题量、题分、来源或报告黑名单任一不合格都阻止发布。
-- [ ] 实现最近试卷逐题比较题干和考查目标；实质重复题进入单题重生成。
-- [ ] 实现题目定向重试次数；后台 worker 重启不能清零计数。
-- [ ] 实现取消终态守卫；数据库发布事务检查任务仍为 active 后才写入完整试卷。
-- [ ] 运行 `pytest services/api/tests/unit/test_exam_validator.py services/api/tests/integration/test_exam_jobs.py -q`，完成 A15/A18。
+- [x] 建 deterministic FakeModelProvider；先测 JSON 结构解析、超时和无效内容响应。
+- [x] 写单题校验测试：缺出处、来源不存在、答案不匹配、量表分值不等于题分时拒绝。
+- [x] 写整卷校验测试：总分、题型数目、题数和难度整数与蓝图任一不符都拒绝。
+- [x] 写重试测试：首次生成后最多再试两次；第三次仍失败则返回明确 gap。
+- [x] 写任务终态测试：取消后没有新模型调用；在途响应晚到时丢弃结果。
+- [x] 写幂等测试：同一个 generation key 的重复请求不会创建第二张试卷。
+- [x] 实现模型供应商端口；每个请求仅接受一个 `QuestionDraft` schema 和证据片段集合。
+- [x] 实现来源检索：题型、重点必须属于当前课程；无适配证据返回 gap，不跨课程查询。
+- [x] 实现单题生成；QuestionDraft 中题面、答案、解析和量表均绑定对应 evidence ids。
+- [x] 实现整卷 validator；题量、题分、来源或报告黑名单任一不合格都阻止发布。
+- [x] 实现最近试卷逐题比较题干和考查目标；实质重复题进入单题重生成。
+- [x] 实现题目定向重试次数；后台 worker 重启不能清零计数。
+- [x] 实现取消终态守卫；数据库发布事务检查任务仍为 active 后才写入完整试卷。
+- [x] 运行 `pytest services/api/tests/unit/test_exam_validator.py services/api/tests/integration/test_exam_jobs.py -q`，完成 A15/A18。
 
 ## Task 7: 作答、服务端计时和幂等提交
 

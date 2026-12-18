@@ -13,9 +13,14 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.database import create_database_engine
 from app.core.settings import Settings
+from app.domain.exam import ExamBuildJob
 from app.domain.material import Material, MaterialParseJob
+from app.jobs.build_exam import run_exam_build_job
+from app.jobs.exam_queue import RedisExamQueue
 from app.jobs.material_queue import RedisMaterialQueue
 from app.jobs.parse_material import run_material_job
+from app.services.exam_builder import ExamBuilder
+from app.services.model_provider import FakeModelProvider, UnavailableModelProvider
 from app.services.object_store import S3ObjectStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -52,7 +57,9 @@ def reconcile_jobs(session_factory: sessionmaker, queue: RedisMaterialQueue) -> 
                 material.updated_at = now
             material_ids.add(job.material_id)
         material_ids.update(
-            db.scalars(select(MaterialParseJob.material_id).where(MaterialParseJob.status == "queued"))
+            db.scalars(
+                select(MaterialParseJob.material_id).where(MaterialParseJob.status == "queued")
+            )
         )
         db.commit()
     for material_id in material_ids:
@@ -85,9 +92,69 @@ def run_once(
             timeout_seconds=Settings().material_parse_timeout_seconds,
         )
     except Exception:
-        logger.exception("Material parse job failed before reaching a checkpoint", extra={"material_id": material_id})
+        logger.exception(
+            "Material parse job failed before reaching a checkpoint",
+            extra={"material_id": material_id},
+        )
         return True
     queue.acknowledge(message_id, material_id)
+    return True
+
+
+def reconcile_exam_jobs(session_factory: sessionmaker, queue: RedisExamQueue) -> int:
+    """Requeue durable exam jobs after a worker restart or lease expiry."""
+    now = int(time.time())
+    queued_ids: set[str] = set()
+    with session_factory() as db:
+        stale = list(
+            db.scalars(
+                select(ExamBuildJob).where(
+                    ExamBuildJob.status == "active",
+                    ExamBuildJob.lock_expires_at.is_not(None),
+                    ExamBuildJob.lock_expires_at < now,
+                )
+            )
+        )
+        for job in stale:
+            job.status = "queued"
+            job.locked_by = None
+            job.lock_expires_at = None
+            job.updated_at = now
+            queued_ids.add(job.id)
+        queued_ids.update(
+            db.scalars(select(ExamBuildJob.id).where(ExamBuildJob.status == "queued"))
+        )
+        db.commit()
+    for job_id in queued_ids:
+        queue.enqueue(job_id)
+    return len(queued_ids)
+
+
+def run_exam_once(
+    session_factory: sessionmaker,
+    queue: RedisExamQueue,
+    builder: ExamBuilder,
+    consumer: str,
+    block_ms: int = 1000,
+) -> bool:
+    message = queue.claim_pending(consumer)
+    if not message:
+        message = queue.read_one(consumer, block_ms)
+    if not message:
+        return False
+    message_id, fields = message
+    job_id = fields.get("job_id")
+    if not job_id:
+        queue.client.xack(queue.stream, queue.group, message_id)
+        return True
+    try:
+        run_exam_build_job(builder, job_id, consumer)
+    except Exception:
+        logger.exception(
+            "Exam build job failed before reaching a checkpoint", extra={"job_id": job_id}
+        )
+        return True
+    queue.acknowledge(message_id, job_id)
     return True
 
 
@@ -96,10 +163,19 @@ def run_worker() -> None:
     engine = create_database_engine(settings.database_url)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     queue = RedisMaterialQueue(settings.redis_url)
+    exam_queue = RedisExamQueue(settings.redis_url)
     queue.client.ping()
+    exam_queue.client.ping()
     object_store = S3ObjectStore(settings)
+    exam_provider = (
+        UnavailableModelProvider()
+        if settings.environment.strip().lower() in {"production", "prod"}
+        else FakeModelProvider()
+    )
+    exam_builder = ExamBuilder(session_factory, exam_provider)
     consumer = f"{socket.gethostname()}-{os.getpid()}"
     queue.ensure_group()
+    exam_queue.ensure_group()
     last_reconcile = 0.0
     logger.info("Material parser worker started", extra={"consumer": consumer})
     try:
@@ -108,10 +184,15 @@ def run_worker() -> None:
                 queued = reconcile_jobs(session_factory, queue)
                 if queued:
                     logger.info("Reconciled queued material jobs", extra={"count": queued})
+                exam_queued = reconcile_exam_jobs(session_factory, exam_queue)
+                if exam_queued:
+                    logger.info("Reconciled queued exam jobs", extra={"count": exam_queued})
                 last_reconcile = time.monotonic()
             run_once(session_factory, object_store, queue, consumer)
+            run_exam_once(session_factory, exam_queue, exam_builder, consumer)
     finally:
         queue.close()
+        exam_queue.close()
         engine.dispose()
 
 

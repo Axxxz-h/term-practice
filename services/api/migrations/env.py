@@ -5,7 +5,17 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.database import Base
 from app.core.settings import Settings
-from app.domain import auth, blueprint, course, deletion, focus, material, source_chunk  # noqa: F401
+from app.domain import (  # noqa: F401
+    auth,
+    blueprint,
+    course,
+    deletion,
+    exam,
+    focus,
+    material,
+    question,
+    source_chunk,
+)
 
 config = context.config
 if config.config_file_name is not None:

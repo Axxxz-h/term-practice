@@ -1,0 +1,276 @@
+from threading import Event, Thread
+from time import time
+from uuid import uuid4
+
+from sqlalchemy import select
+
+from app.domain.exam import Exam as ExamRecord
+from app.domain.exam import ExamBuildJob
+from app.domain.material import Material
+from app.domain.source_chunk import SourceChunk
+from app.services.model_provider import FakeModelProvider
+from app.worker import reconcile_exam_jobs
+from tests.conftest import register_and_login
+
+
+class FakeExamQueue:
+    def __init__(self):
+        self.job_ids = []
+
+    def enqueue(self, job_id: str) -> bool:
+        self.job_ids.append(job_id)
+        return True
+
+
+class ValidProvider(FakeModelProvider):
+    pass
+
+
+def prepare_course(client, app, email="exam@example.edu"):
+    user_id = register_and_login(client, app, email)
+    course = client.post("/api/courses", json={"name": "线性代数"}).json()
+    material_id = str(uuid4())
+    chunk_id = str(uuid4())
+    now = int(time())
+    session = app.state.session_factory()
+    session.add(
+        Material(
+            id=material_id,
+            user_id=user_id,
+            course_id=course["id"],
+            original_name="lecture.pdf",
+            normalized_name="lecture.pdf",
+            format="pdf",
+            content_type="application/pdf",
+            size_bytes=10,
+            sha256="b" * 64,
+            object_key=f"test/{material_id}.pdf",
+            version=1,
+            is_current=True,
+            status="completed",
+            total_units=1,
+            parsed_units=1,
+            needs_confirmation_units=0,
+            failed_units=0,
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    session.add(
+        SourceChunk(
+            id=chunk_id,
+            material_id=material_id,
+            unit_key="第1章 矩阵",
+            chunk_index=0,
+            text="矩阵乘法满足结合律。",
+            status="parsed",
+            location={"page": 1},
+            error_codes=[],
+            created_at=now,
+        )
+    )
+    session.commit()
+    session.close()
+    blueprint = client.post(
+        f"/api/courses/{course['id']}/blueprints",
+        json={
+            "target_score": "2",
+            "duration_minutes": 30,
+            "exam_scope": "第1章 矩阵",
+            "rows": [
+                {
+                    "type_name": "简答题",
+                    "control": "long_text",
+                    "scoring_mode": "rubric",
+                    "question_count": 1,
+                    "points_per_question": "2",
+                    "difficulty_percentages": [100, 0, 0],
+                    "rubric_criteria": [{"name": "概念说明", "points": "2"}],
+                }
+            ],
+        },
+    ).json()
+    focus = client.post(
+        f"/api/courses/{course['id']}/focus/extract",
+        json={"blueprint_version_id": blueprint["id"], "material_version_ids": [material_id]},
+    ).json()
+    assert focus["points"]
+    confirmed = client.post(
+        f"/api/courses/{course['id']}/focus/confirm",
+        json={
+            "draft_version_id": focus["id"],
+            "point_ids": [focus["points"][0]["id"]],
+            "edits": [],
+        },
+    ).json()
+    return user_id, course, material_id, blueprint, confirmed
+
+
+def request_exam(client, course, material_id, blueprint, focus, key="same-request"):
+    return client.post(
+        f"/api/courses/{course['id']}/exams",
+        headers={"Idempotency-Key": key},
+        json={
+            "blueprint_version_id": blueprint["id"],
+            "focus_version_id": focus["id"],
+            "material_version_ids": [material_id],
+        },
+    )
+
+
+def test_same_generation_key_returns_one_durable_exam_job(client, app):
+    _, course, material_id, blueprint, focus = prepare_course(client, app)
+    queue = FakeExamQueue()
+    app.state.exam_queue = queue
+
+    first = request_exam(client, course, material_id, blueprint, focus)
+    second = request_exam(client, course, material_id, blueprint, focus)
+
+    assert first.status_code == 202
+    assert second.status_code == 202
+    assert first.json()["id"] == second.json()["id"]
+    assert len(queue.job_ids) == 1
+
+
+def test_cancelled_build_is_terminal_and_late_provider_response_is_discarded(client, app):
+    _, course, material_id, blueprint, focus = prepare_course(
+        client, app, "exam-cancel@example.edu"
+    )
+    app.state.exam_queue = FakeExamQueue()
+    created = request_exam(client, course, material_id, blueprint, focus, "cancel-request")
+    job_id = created.json()["id"]
+    before = client.post(f"/api/courses/{course['id']}/exam-jobs/{job_id}/cancel")
+    assert before.status_code == 200
+
+    result = app.state.exam_builder.build(job_id)
+    assert result["status"] == "canceled"
+    session = app.state.session_factory()
+    try:
+        assert (
+            session.scalar(select(ExamRecord).where(ExamRecord.course_id == course["id"])) is None
+        )
+        job = session.get(ExamBuildJob, job_id)
+        assert job.status == "canceled"
+    finally:
+        session.close()
+
+
+def test_cancellation_during_provider_call_discards_late_response(client, app):
+    _, course, material_id, blueprint, focus = prepare_course(
+        client, app, "exam-cancel-flight@example.edu"
+    )
+    app.state.exam_queue = FakeExamQueue()
+    created = request_exam(client, course, material_id, blueprint, focus, "cancel-in-flight")
+    job_id = created.json()["id"]
+    started = Event()
+    release = Event()
+
+    class BlockingProvider(FakeModelProvider):
+        def generate_json(self, schema, evidence_chunks, blueprint_row):
+            self.calls.append((schema, list(evidence_chunks), dict(blueprint_row)))
+            started.set()
+            assert release.wait(timeout=5)
+            temporary = FakeModelProvider()
+            return temporary.generate_json(schema, evidence_chunks, blueprint_row)
+
+    app.state.model_provider = BlockingProvider()
+    result: list[dict] = []
+    thread = Thread(
+        target=lambda: result.append(app.state.exam_builder.build(job_id, "slow-worker"))
+    )
+    thread.start()
+    assert started.wait(timeout=5)
+
+    canceled = client.post(f"/api/courses/{course['id']}/exam-jobs/{job_id}/cancel")
+    assert canceled.status_code == 200
+    release.set()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+
+    assert result[0]["status"] == "canceled"
+    session = app.state.session_factory()
+    try:
+        assert (
+            session.scalar(select(ExamRecord).where(ExamRecord.course_id == course["id"])) is None
+        )
+        assert session.get(ExamBuildJob, job_id).status == "canceled"
+    finally:
+        session.close()
+
+
+def test_failed_question_retries_are_persisted_and_never_publish_partial_exam(client, app):
+    _, course, material_id, blueprint, focus = prepare_course(client, app, "exam-retry@example.edu")
+    app.state.exam_queue = FakeExamQueue()
+    created = request_exam(client, course, material_id, blueprint, focus, "retry-request")
+    job_id = created.json()["id"]
+    app.state.model_provider = FakeModelProvider(responses=[{"bad": "payload"}] * 3)
+
+    result = app.state.exam_builder.build(job_id)
+
+    assert result["status"] == "failed"
+    assert result["gaps"]
+    session = app.state.session_factory()
+    try:
+        assert (
+            session.scalar(select(ExamRecord).where(ExamRecord.course_id == course["id"])) is None
+        )
+        job = session.get(ExamBuildJob, job_id)
+        assert job.retry_counts["1"] == 3
+    finally:
+        session.close()
+
+
+def test_valid_build_publishes_one_complete_immutable_exam(client, app):
+    _, course, material_id, blueprint, focus = prepare_course(client, app, "exam-valid@example.edu")
+    app.state.exam_queue = FakeExamQueue()
+    created = request_exam(client, course, material_id, blueprint, focus, "valid-request")
+    app.state.model_provider = FakeModelProvider()
+
+    result = app.state.exam_builder.build(created.json()["id"])
+
+    assert result["status"] == "completed"
+    exam_response = client.get(f"/api/courses/{course['id']}/exams/{result['exam_id']}")
+    assert exam_response.status_code == 200
+    assert exam_response.json()["question_count"] == 1
+    assert exam_response.json()["status"] == "published"
+
+
+def test_course_scoped_generation_rejects_foreign_material_ids(client, app):
+    _, course, _material_id, blueprint, focus = prepare_course(
+        client, app, "exam-scope@example.edu"
+    )
+    response = request_exam(client, course, str(uuid4()), blueprint, focus, "foreign-material")
+    assert response.status_code == 404
+
+
+def test_worker_reconciliation_preserves_retry_count_and_progress(client, app):
+    _, course, material_id, blueprint, focus = prepare_course(
+        client, app, "exam-reconcile@example.edu"
+    )
+    app.state.exam_queue = FakeExamQueue()
+    created = request_exam(client, course, material_id, blueprint, focus, "reconcile-request")
+    job_id = created.json()["id"]
+    session = app.state.session_factory()
+    try:
+        job = session.get(ExamBuildJob, job_id)
+        job.status = "active"
+        job.locked_by = "stopped-worker"
+        job.lock_expires_at = int(time()) - 1
+        job.retry_counts = {"1": 2}
+        job.progress = {"questions": {}}
+        session.commit()
+    finally:
+        session.close()
+
+    queued = reconcile_exam_jobs(app.state.session_factory, app.state.exam_queue)
+
+    assert queued == 1
+    assert job_id in app.state.exam_queue.job_ids
+    session = app.state.session_factory()
+    try:
+        job = session.get(ExamBuildJob, job_id)
+        assert job.status == "queued"
+        assert job.retry_counts == {"1": 2}
+        assert job.progress == {"questions": {}}
+    finally:
+        session.close()

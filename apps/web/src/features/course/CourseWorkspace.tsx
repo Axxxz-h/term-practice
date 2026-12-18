@@ -8,6 +8,7 @@ import { CourseList, type Course } from "./CourseList";
 import { MaterialWorkspace } from "../materials/MaterialWorkspace";
 import { BlueprintEditor } from "../blueprint/BlueprintEditor";
 import { FocusReview } from "../focus/FocusReview";
+import { ExamSetup } from "../exam/ExamSetup";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -18,7 +19,7 @@ export function CourseWorkspace() {
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<Course | null>(null);
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
-  const [courseTab, setCourseTab] = useState<"materials" | "blueprint" | "focus">("materials");
+  const [courseTab, setCourseTab] = useState<"materials" | "blueprint" | "focus" | "exam">("materials");
   const [deletionNotice, setDeletionNotice] = useState("");
 
   const loadCourses = useCallback(async () => {
@@ -85,13 +86,22 @@ export function CourseWorkspace() {
             >
               重点确认
             </button>
+            <button
+              type="button"
+              aria-pressed={courseTab === "exam"}
+              onClick={() => setCourseTab("exam")}
+            >
+              生成模拟卷
+            </button>
           </nav>
           {courseTab === "materials" ? (
             <MaterialWorkspace course={selectedCourse} />
           ) : courseTab === "blueprint" ? (
             <BlueprintEditor course={selectedCourse} />
-          ) : (
+          ) : courseTab === "focus" ? (
             <FocusReview course={selectedCourse} />
+          ) : (
+            <ExamSetup course={selectedCourse} />
           )}
         </div>
       )}

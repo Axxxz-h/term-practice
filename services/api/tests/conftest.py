@@ -7,8 +7,20 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
 from app.core.settings import Settings
-from app.domain import auth, course, deletion, focus, material, source_chunk  # noqa: F401
+from app.domain import (  # noqa: F401
+    auth,
+    blueprint,
+    course,
+    deletion,
+    exam,
+    focus,
+    material,
+    question,
+    source_chunk,
+)
 from app.main import create_app
+from app.services.exam_builder import ExamBuilder
+from app.services.model_provider import UnavailableModelProvider
 from tests.helpers import ASGITestClient
 
 
@@ -39,6 +51,10 @@ def app() -> Iterator:
     application.state.engine.dispose()
     application.state.engine = engine
     application.state.session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    application.state.model_provider = UnavailableModelProvider()
+    application.state.exam_builder = ExamBuilder(
+        application.state.session_factory, lambda: application.state.model_provider
+    )
     Base.metadata.create_all(engine)
     application.state.mailer = FakeMailer()
     yield application

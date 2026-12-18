@@ -7,9 +7,22 @@ from sqlalchemy.orm import sessionmaker
 from app.api.router import router
 from app.core.database import create_database_engine
 from app.core.settings import Settings
-from app.domain import auth, blueprint, course, deletion, focus, material, source_chunk  # noqa: F401
+from app.domain import (  # noqa: F401
+    auth,
+    blueprint,
+    course,
+    deletion,
+    exam,
+    focus,
+    material,
+    question,
+    source_chunk,
+)
+from app.jobs.exam_queue import RedisExamQueue
 from app.jobs.material_queue import RedisMaterialQueue
 from app.services.email_service import EmailService
+from app.services.exam_builder import ExamBuilder
+from app.services.model_provider import FakeModelProvider, UnavailableModelProvider
 from app.services.object_store import S3ObjectStore
 
 
@@ -32,12 +45,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.mailer = EmailService(configured)
     application.state.object_store = S3ObjectStore(configured)
     application.state.material_queue = RedisMaterialQueue(configured.redis_url)
+    application.state.exam_queue = RedisExamQueue(configured.redis_url)
+    application.state.model_provider = (
+        UnavailableModelProvider()
+        if configured.environment.strip().lower() in {"production", "prod"}
+        else FakeModelProvider()
+    )
+    application.state.exam_builder = ExamBuilder(
+        session_factory, lambda: application.state.model_provider
+    )
     application.add_middleware(
         CORSMiddleware,
         allow_origins=[configured.web_origin],
         allow_credentials=True,
         allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "Idempotency-Key"],
     )
     application.include_router(router)
     return application
