@@ -68,7 +68,7 @@ export function ExamBuildProgress({
     <section aria-labelledby="exam-build-heading">
       <h3 id="exam-build-heading">正在生成模拟卷</h3>
       <p role="status">
-        {job.status === "queued" ? "任务已排队" : `${job.completed_questions}/{job.total_questions} 题已完成（${progress}%）`}
+        {job.status === "queued" ? "任务已排队" : `${job.completed_questions}/${job.total_questions} 题已完成（${progress}%）`}
       </p>
       <div className="build-bar" aria-hidden="true"><span style={{ width: `${progress}%` }} /></div>
       {job.status === "failed" && job.gaps.length > 0 && (

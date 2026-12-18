@@ -58,6 +58,9 @@ export function ExamSetup({ course }: { course: Course }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      const latestRequest = fetch(`${apiBase}/api/courses/${course.id}/exams/latest`, { credentials: "include", cache: "no-store" })
+        .then((response) => (response.ok ? response.json() : null))
+        .catch(() => null);
       const responses = await Promise.all([
         fetch(`${apiBase}/api/courses/${course.id}/blueprints/latest`, { credentials: "include", cache: "no-store" }),
         fetch(`${apiBase}/api/courses/${course.id}/focus/latest`, { credentials: "include", cache: "no-store" }),
@@ -71,6 +74,8 @@ export function ExamSetup({ course }: { course: Course }) {
       setBlueprint(nextBlueprint);
       setFocus(nextFocus);
       setMaterials(nextMaterials);
+      const latestExam = (await latestRequest) as ExamSnapshot | null;
+      if (latestExam) setExam(latestExam);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "加载组卷配置失败。");
     } finally {
@@ -90,7 +95,6 @@ export function ExamSetup({ course }: { course: Course }) {
     if (!blueprint || !focus || focus.status !== "confirmed" || focus.gaps.length > 0) return;
     setBusy(true);
     setMessage("");
-    setExam(null);
     try {
       const key = typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
@@ -174,7 +178,12 @@ export function ExamSetup({ course }: { course: Course }) {
         </button>
         {message && <p role="status">{message}</p>}
       </div>
-      {job && !exam && <ExamBuildProgress courseId={course.id} job={job} onUpdate={updateJob} onExam={receiveExam} onCancel={() => void cancel()} />}
+      {job && !(job.status === "completed" && exam) && (
+        <ExamBuildProgress courseId={course.id} job={job} onUpdate={updateJob} onExam={receiveExam} onCancel={() => void cancel()} />
+      )}
+      {job?.status === "failed" && exam && (
+        <p role="status" className="exam-keep-note">本次没有生成新卷，已保留最近一份模拟卷，可以直接在下方开始作答。</p>
+      )}
       {exam && <ExamPreview exam={exam} onStart={() => void startAttempt()} />}
     </section>
   );

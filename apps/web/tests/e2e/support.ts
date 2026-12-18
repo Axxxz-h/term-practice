@@ -42,6 +42,7 @@ export async function openAttempt(
       coverage: { total_units: 1, parsed_units: 1, needs_confirmation_units: 0, failed_units: 0, percent: 100 },
     }],
   }));
+  await page.route("**/api/courses/course-1/exams/latest", (route) => route.fulfill({ json: null }));
   await page.route("**/api/courses/course-1/exams", (route) => {
     if (route.request().method() === "POST") {
       return route.fulfill({

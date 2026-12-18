@@ -126,6 +126,36 @@ def cancel_exam_job(
     }
 
 
+@router.get("/api/courses/{course_id}/exams/latest")
+def get_latest_exam(
+    course_id: str,
+    user: Annotated[UserPrincipal, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict | None:
+    course = db.scalar(
+        select(Course).where(
+            Course.id == course_id,
+            Course.user_id == user.id,
+            Course.deleted_at.is_(None),
+        )
+    )
+    if course is None:
+        raise HTTPException(status_code=404, detail="课程不存在。")
+    exam = db.scalar(
+        select(ExamRecord)
+        .where(
+            ExamRecord.course_id == course_id,
+            ExamRecord.user_id == user.id,
+            ExamRecord.status == "published",
+        )
+        .order_by(ExamRecord.created_at.desc(), ExamRecord.id.desc())
+        .limit(1)
+    )
+    if exam is None:
+        return None
+    return _exam_payload(db, exam)
+
+
 @router.get("/api/courses/{course_id}/exams/{exam_id}")
 def get_exam(
     course_id: str,
@@ -146,6 +176,10 @@ def get_exam(
     )
     if exam is None:
         raise HTTPException(status_code=404, detail="试卷不存在。")
+    return _exam_payload(db, exam)
+
+
+def _exam_payload(db: Session, exam: ExamRecord) -> dict:
     questions = list(
         db.scalars(
             select(QuestionRecord)

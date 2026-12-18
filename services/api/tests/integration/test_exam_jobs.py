@@ -260,6 +260,9 @@ def test_valid_build_publishes_one_complete_immutable_exam(client, app):
     assert exam_response.status_code == 200
     assert exam_response.json()["question_count"] == 1
     assert exam_response.json()["status"] == "published"
+    latest_response = client.get(f"/api/courses/{course['id']}/exams/latest")
+    assert latest_response.status_code == 200
+    assert latest_response.json() == exam_response.json()
 
 
 def test_new_generation_rejects_a_substantively_repeated_recent_paper(client, app):

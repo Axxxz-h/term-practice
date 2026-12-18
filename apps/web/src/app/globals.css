@@ -1992,6 +1992,15 @@ section[aria-label="材料出处"] li > p {
   gap: 14px;
 }
 
+.exam-keep-note {
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: rgba(91, 231, 198, 0.08);
+  border: 1px solid rgba(91, 231, 198, 0.24);
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
 .exam-checks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

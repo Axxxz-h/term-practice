@@ -13,6 +13,7 @@ test("A08/A09/A10/A13/A14 works through mobile answers, self-check, reporting, a
     id: "focus-1", version: 1, status: "confirmed", material_version_ids: ["material-1"], gaps: [],
   } }));
   await page.route("**/api/courses/course-1/materials", (route) => route.fulfill({ json: [{ id: "material-1", is_current: true, status: "completed", original_name: "lecture.pdf", coverage: { total_units: 1, parsed_units: 1, needs_confirmation_units: 0, failed_units: 0, percent: 100 } }] }));
+  await page.route("**/api/courses/course-1/exams/latest", (route) => route.fulfill({ json: null }));
   await page.route("**/api/courses/course-1/exams", (route) => route.fulfill({ status: 202, json: {
     id: "job-1", status: "queued", completed_questions: 0, total_questions: 1, gaps: [], exam_id: null,
   } }));
