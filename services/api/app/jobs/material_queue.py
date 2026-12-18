@@ -41,6 +41,25 @@ class RedisMaterialQueue:
         )
         return messages
 
+    def reclaim_pending(self, consumer: str, count: int = 100):
+        """Take over pending jobs left behind by a previous worker that exited or crashed."""
+        _next_id, messages, _deleted = self.client.xautoclaim(
+            self.stream,
+            self.group,
+            consumer,
+            min_idle_time=0,
+            start_id="0-0",
+            count=count,
+        )
+        return messages
+
+    def read_own_pending(self, consumer: str):
+        result = self.client.xreadgroup(self.group, consumer, {self.stream: "0"}, count=1)
+        if not result:
+            return None
+        _stream, messages = result[0]
+        return messages[0] if messages else None
+
     def read_one(self, consumer: str, block_ms: int = 1000):
         result = self.client.xreadgroup(
             self.group,

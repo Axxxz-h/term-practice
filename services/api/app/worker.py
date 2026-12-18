@@ -79,6 +79,8 @@ def run_once(
 ) -> bool:
     message = queue.claim_pending(consumer)
     if not message:
+        message = queue.read_own_pending(consumer)
+    if not message:
         message = queue.read_one(consumer, block_ms)
     if not message:
         return False
@@ -142,6 +144,8 @@ def run_exam_once(
 ) -> bool:
     message = queue.claim_pending(consumer)
     if not message:
+        message = queue.read_own_pending(consumer)
+    if not message:
         message = queue.read_one(consumer, block_ms)
     if not message:
         return False
@@ -186,6 +190,13 @@ def run_worker() -> None:
     consumer = f"{socket.gethostname()}-{os.getpid()}"
     queue.ensure_group()
     exam_queue.ensure_group()
+    reclaimed_materials = queue.reclaim_pending(consumer)
+    reclaimed_exams = exam_queue.reclaim_pending(consumer)
+    if reclaimed_materials or reclaimed_exams:
+        logger.info(
+            "Reclaimed pending jobs from a previous worker",
+            extra={"material_jobs": len(reclaimed_materials), "exam_jobs": len(reclaimed_exams)},
+        )
     last_reconcile = 0.0
     last_deadline_check = 0.0
     logger.info("Material parser worker started", extra={"consumer": consumer})
