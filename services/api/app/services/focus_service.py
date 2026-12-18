@@ -420,6 +420,7 @@ class FocusService:
                 validation_errors=list(item.validation_errors),
             )
             self.db.add(point)
+            self.db.flush()
             for evidence_id in item.evidence_ids:
                 evidence = scoped_evidence[evidence_id]
                 self.db.add(
@@ -541,6 +542,7 @@ class FocusService:
                 validation_errors=[],
             )
             self.db.add(point)
+            self.db.flush()
             for evidence in frozen_by_point[source.id]:
                 self.db.add(
                     FocusEvidenceSnapshot(
