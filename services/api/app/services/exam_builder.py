@@ -336,11 +336,14 @@ class ExamBuilder:
             if attempt > MAX_QUESTION_ATTEMPTS:
                 break
             try:
+                provider_row = (
+                    {**row, "previous_validation_errors": last_error} if attempt > 1 else row
+                )
                 draft = call_with_timeout(
                     self._provider(),
                     QUESTION_SCHEMA,
                     evidence,
-                    row,
+                    provider_row,
                     self.question_timeout_seconds,
                 )
             except (ModelProviderError, TimeoutError, ValueError) as error:

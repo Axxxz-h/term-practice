@@ -28,6 +28,24 @@ from app.services.model_provider import UnavailableModelProvider
 from tests.helpers import ASGITestClient
 
 
+@pytest.fixture(autouse=True)
+def _isolate_tests_from_local_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep developer .env model settings from changing deterministic test defaults."""
+    defaults = {
+        "MODEL_PROVIDER": "fake",
+        "MODEL_BASE_URL": "https://api.openai.com/v1",
+        "MODEL_PROXY_URL": "",
+        "MODEL_API_KEY": "",
+        "MODEL_NAME": "",
+        "MODEL_PROVIDER_LABEL": "管理员配置的模型服务",
+        "MODEL_DATA_EXTERNAL": "true",
+        "MODEL_TIMEOUT_SECONDS": "120",
+        "MODEL_CONNECT_TIMEOUT_SECONDS": "10",
+    }
+    for name, value in defaults.items():
+        monkeypatch.setenv(name, value)
+
+
 @pytest.fixture
 def app() -> Iterator:
     settings = Settings(

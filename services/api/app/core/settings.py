@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     password_reset_ttl_seconds: int = 1800
     model_provider: Literal["fake", "unavailable", "openai-compatible"] = "fake"
     model_base_url: str = "https://api.openai.com/v1"
+    model_proxy_url: str = ""
     model_api_key: str = ""
     model_name: str = ""
     model_provider_label: str = "管理员配置的模型服务"
@@ -51,6 +52,7 @@ class Settings(BaseSettings):
             raise ValueError("MODEL_CONNECT_TIMEOUT_SECONDS must be between 0 and 10")
         if self.model_provider == "openai-compatible":
             self._validate_model_endpoint()
+            self._validate_model_proxy()
             if self.model_data_external and not self.model_provider_label.strip():
                 raise ValueError("MODEL_PROVIDER_LABEL is required when model excerpts leave this service")
         if self.environment.strip().lower() in {"production", "prod"}:
@@ -87,6 +89,25 @@ class Settings(BaseSettings):
             local_http = False
         if not valid or (parts.scheme != "https" and not local_http):
             raise ValueError("MODEL_BASE_URL must use HTTPS; HTTP is allowed only for localhost")
+
+    def _validate_model_proxy(self) -> None:
+        proxy = self.model_proxy_url.strip()
+        if not proxy:
+            return
+        try:
+            parts = urlsplit(proxy)
+            valid = (
+                parts.scheme in {"http", "https"}
+                and bool(parts.hostname)
+                and not parts.username
+                and not parts.password
+                and not parts.query
+                and not parts.fragment
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError("MODEL_PROXY_URL must be an http or https proxy URL without credentials")
 
 
 def current_model_processing_notice_version(settings: Settings) -> str:

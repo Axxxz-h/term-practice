@@ -17,5 +17,6 @@ def create_model_provider(settings: Settings) -> ModelProvider:
             model=settings.model_name,
             timeout_seconds=settings.model_timeout_seconds,
             connect_timeout_seconds=settings.model_connect_timeout_seconds,
+            proxy_url=settings.model_proxy_url,
         )
     raise ValueError("Unsupported MODEL_PROVIDER")

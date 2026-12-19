@@ -55,6 +55,28 @@ def _provider(handler, *, api_key="test-secret-token"):
     )
 
 
+def test_openai_compatible_provider_uses_explicit_proxy(monkeypatch):
+    captured = {}
+
+    class DummyClient:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(httpx, "Client", DummyClient)
+    provider = OpenAICompatibleModelProvider(
+        base_url="https://model.example/v1/",
+        api_key="test-secret-token",
+        model="test-model",
+        proxy_url="http://127.0.0.1:7897",
+    )
+    assert captured["proxy"] == "http://127.0.0.1:7897"
+    assert captured["trust_env"] is False
+    provider.close()
+
+
 def test_model_provider_factory_uses_only_the_explicit_configured_provider():
     assert isinstance(create_model_provider(Settings(model_provider="fake")), FakeModelProvider)
     assert isinstance(

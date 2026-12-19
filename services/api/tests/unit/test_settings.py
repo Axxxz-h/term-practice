@@ -76,6 +76,27 @@ def test_model_endpoint_requires_https_except_for_localhost() -> None:
     local_http.validate_for_startup()
 
 
+def test_model_proxy_url_is_optional_and_rejects_insecure_or_credentialed_urls() -> None:
+    original = Settings(
+        model_provider="openai-compatible",
+        model_base_url="https://provider.example/v1",
+        model_api_key="dev-token",
+        model_name="test-model",
+        model_proxy_url="http://127.0.0.1:7897",
+    )
+    original.validate_for_startup()
+
+    for value in ("socks5://127.0.0.1:7897", "http://user:pass@127.0.0.1:7897", "ftp://127.0.0.1:7897"):
+        with pytest.raises(ValueError, match="MODEL_PROXY_URL"):
+            Settings(
+                model_provider="openai-compatible",
+                model_base_url="https://provider.example/v1",
+                model_api_key="dev-token",
+                model_name="test-model",
+                model_proxy_url=value,
+            ).validate_for_startup()
+
+
 def test_model_processing_notice_version_tracks_displayed_recipient_and_model_target() -> None:
     original = Settings(
         model_provider="openai-compatible",

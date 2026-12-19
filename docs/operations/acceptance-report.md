@@ -42,6 +42,7 @@
 - Playwright 全量：18 passed，覆盖 Chromium 与 Edge；其中 `attempt-expiry.spec.ts` 验证刷新后倒计时按服务端时间与固定截止时间继续，不因页面重载而重置。
 - 视觉改版回归（2026-12-18）：Liquid Glass 设计系统与 Apple/NASA 风格排版上线后，Web 单测 22 passed、`tsc --noEmit` 与 Next 生产构建通过；Playwright 18 passed（默认命令，Chromium + Edge）；真实后端全流程脚本通过且无网络或控制台错误，覆盖无登录建课、上传解析、蓝图、重点确认、组卷、作答评分、手动复习与删课。
 - 实际使用优化回归（2026-12-19）：后端 `pytest -q` 148 passed（新增未完成作答查询与开始作答幂等复用测试），Ruff 通过；Web 单测 23 passed、`tsc --noEmit`、Next 生产构建与 Playwright 18 passed（Chromium + Edge）通过。真实后端浏览器脚本验证：新标签/清缓存后自动恢复未完成作答及已同步答案；组卷中刷新后自动恢复任务并在完成后显示模拟卷；真实材料中的疑似公式乱码得到汇总提示与片段标记；测试课程清理后 `ALL STEPS PASSED`、PROBLEMS 为空。
+- 真实模型接入回归（2026-12-19）：通过本地 `.env` 配置 OpenAI-compatible 模型服务（`agnes-3.0-flash`，本机代理 `MODEL_PROXY_URL` 显式转发），强化提示词要求答案/解析逐字摘自引用证据、自动判分题 `rubric=[]`，并在重试时向模型反馈上次校验错误；后端 `pytest -q` 150 passed、Ruff 通过。真实浏览器全流程（含外部模型处理同意勾选）约 4 秒生成 2 道单选题，完成作答、交卷与 4/4 评分，`REAL MODEL FLOW PASSED` 且无网络或控制台错误。测试通过 `conftest.py` 隔离开发机 `.env`，避免本地模型配置污染确定性测试。
 - Next.js production build：通过。
 - Compose YAML 解析：通过。
 - 性能清单 CLI：100 条请求，课程类型按概念 34、计算 33、案例 33 分配；自动生成三份 100 页可读合成 PDF 并写入样本路径。
