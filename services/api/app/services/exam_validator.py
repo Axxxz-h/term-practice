@@ -55,6 +55,21 @@ class ExamValidator:
         if draft.answer is None or draft.answer == "" or draft.answer == [] or draft.answer == {}:
             errors.append(ValidationError("answer_missing", "题目没有可用答案", draft.id))
 
+        if draft.control in {"single_choice", "multi_select"}:
+            options_valid = (
+                len(draft.options) == 4
+                and all(isinstance(item, str) and item.strip() for item in draft.options)
+                and len(set(draft.options)) == 4
+            )
+            if not options_valid:
+                errors.append(
+                    ValidationError(
+                        "options_invalid",
+                        "选择题必须提供四个互不相同的非空选项",
+                        draft.id,
+                    )
+                )
+
         if draft.control in OBJECTIVE_CONTROLS:
             if draft.control == "single_choice" and (
                 not isinstance(draft.answer, str)

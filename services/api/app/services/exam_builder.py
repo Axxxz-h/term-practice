@@ -78,6 +78,24 @@ QUESTION_SCHEMA: dict[str, Any] = {
         },
     },
     "additionalProperties": False,
+    "allOf": [
+        {
+            "if": {
+                "properties": {
+                    "control": {"enum": ["single_choice", "multi_select"]}
+                }
+            },
+            "then": {
+                "properties": {
+                    "options": {
+                        "minItems": 4,
+                        "maxItems": 4,
+                        "uniqueItems": True,
+                    }
+                }
+            },
+        }
+    ],
 }
 
 

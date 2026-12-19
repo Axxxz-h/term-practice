@@ -45,7 +45,11 @@ export function ExamPreview({ exam, onStart }: { exam: ExamSnapshot; onStart?: (
               <p>{question.text}</p>
               {question.options.length > 0 && (
                 <ul aria-label={`第 ${question.number} 题选项`}>
-                  {question.options.map((option) => <li key={option}>{option}</li>)}
+                  {question.options.map((option, index) => (
+                    <li key={`${index}-${option}`}>
+                      <span className="option-letter">{String.fromCharCode(65 + index)}.</span> {option}
+                    </li>
+                  ))}
                 </ul>
               )}
               <details>

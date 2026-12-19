@@ -57,7 +57,12 @@ class FakeModelProvider:
                 else [source.text]
             )
             options = (
-                [source.text, "材料未提及的内容"]
+                [
+                    source.text,
+                    "材料未提及的内容",
+                    "与材料无关的说法",
+                    "无法从材料推出的结论",
+                ]
                 if control in {"single_choice", "multi_select"}
                 else []
             )

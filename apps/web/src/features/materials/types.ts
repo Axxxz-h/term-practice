@@ -17,6 +17,7 @@ export interface Material {
   status: "queued" | "processing" | "completed" | "partial" | "failed" | "canceled";
   created_at: number;
   coverage: MaterialCoverage;
+  needs_model_consent?: boolean;
 }
 
 export interface SourceChunk {

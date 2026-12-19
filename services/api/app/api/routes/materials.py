@@ -34,6 +34,7 @@ class MaterialOutput(BaseModel):
     status: str
     created_at: int
     coverage: dict[str, int]
+    needs_model_consent: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -84,6 +85,7 @@ def _output(service: MaterialService, material) -> dict:
         "status": material.status,
         "created_at": material.created_at,
         "coverage": service.coverage(material.id),
+        "needs_model_consent": service.needs_model_consent(material),
     }
 
 
@@ -146,6 +148,33 @@ def upload_material(
             model_processing_notice_version=notice_version if external_processing else None,
             model_processing_consented_at=int(time()) if external_processing else None,
         )
+        return _output(service, material)
+    except MaterialError as error:
+        _raise_material_error(error)
+
+
+@router.post("/api/materials/{material_id}/consent", response_model=MaterialOutput)
+def consent_material_to_model_processing(
+    material_id: str,
+    request: Request,
+    user: Annotated[UserPrincipal, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    model_data_consent: Annotated[str | None, Header(alias="X-Model-Data-Consent")] = None,
+) -> dict:
+    service = _service(request, db)
+    try:
+        settings = request.app.state.settings
+        external_processing = (
+            settings.model_provider == "openai-compatible" and settings.model_data_external
+        )
+        if external_processing:
+            notice_version = current_model_processing_notice_version(settings)
+            if model_data_consent != notice_version:
+                raise HTTPException(
+                    status_code=status.HTTP_428_PRECONDITION_REQUIRED,
+                    detail="确认前请先阅读当前的外部模型材料处理说明。",
+                )
+        material = service.reconsent_model_processing(user.id, material_id)
         return _output(service, material)
     except MaterialError as error:
         _raise_material_error(error)

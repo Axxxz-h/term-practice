@@ -2388,6 +2388,12 @@ section[aria-labelledby="attempt-heading"] > button {
   transition: border-color 0.22s ease, background 0.22s ease, box-shadow 0.3s ease, transform 0.4s var(--spring), color 0.2s ease;
 }
 
+.option-letter {
+  color: #9bd7ff;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
 .option-pill:hover {
   border-color: rgba(160, 214, 255, 0.34);
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));

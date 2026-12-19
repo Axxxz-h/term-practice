@@ -103,6 +103,17 @@ def test_external_model_data_processing_is_publicly_disclosed_and_upload_require
     current_policy = client.get("/api/config/data-processing")
     assert current_policy.json()["notice_version"] != policy.json()["notice_version"]
 
+    stale_upload_id = stale_notice_upload.json()["id"]
+    listed = client.get(f"/api/courses/{course_id}/materials").json()
+    assert next(item for item in listed if item["id"] == stale_upload_id)["needs_model_consent"] is True
+    assert client.post(f"/api/materials/{stale_upload_id}/consent").status_code == 428
+    reconsented = client.post(
+        f"/api/materials/{stale_upload_id}/consent",
+        headers={"X-Model-Data-Consent": current_policy.json()["notice_version"]},
+    )
+    assert reconsented.status_code == 200
+    assert reconsented.json()["needs_model_consent"] is False
+
     stale_consent = client.post(
         f"/api/courses/{course_id}/materials",
         headers={"X-Model-Data-Consent": policy.json()["notice_version"]},

@@ -10,6 +10,88 @@ import type { Material, MaterialDetail } from "./types";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
+interface DataProcessingPolicy {
+  external_model_processing: boolean;
+  provider_label: string | null;
+  notice_version: string;
+}
+
+function ModelConsentControl({
+  material,
+  onConfirmed,
+}: {
+  material: Material;
+  onConfirmed: () => void;
+}) {
+  const [policy, setPolicy] = useState<DataProcessingPolicy | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void fetch(`${apiBase}/api/config/data-processing`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((next: DataProcessingPolicy | null) => {
+        if (active && next?.external_model_processing) setPolicy(next);
+      })
+      .catch(() => {
+        if (active) setMessage("无法读取外部模型处理说明，请稍后重试。");
+      });
+    return () => { active = false; };
+  }, [material.id]);
+
+  async function confirm() {
+    if (!policy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(`${apiBase}/api/materials/${material.id}/consent`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "X-Model-Data-Consent": policy.notice_version },
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { detail?: string };
+        setMessage(body.detail ?? "无法更新材料处理同意，请稍后重试。");
+        return;
+      }
+      setMessage("已更新当前外部模型处理同意，可以直接用于组卷。");
+      onConfirmed();
+    } catch {
+      setMessage("网络暂时不可用，处理同意尚未更新。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="upload-note reconsent-note">
+      <p>
+        这份材料是在旧模型配置下上传的。将其用于生成模拟题前，需要重新确认发送给 {policy?.provider_label ?? "外部模型服务"} 的处理说明。
+      </p>
+      <label>
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={!policy || busy}
+          onChange={(event) => setChecked(event.currentTarget.checked)}
+        />
+        我已阅读并同意按当前说明处理这份材料的课件片段
+      </label>
+      <button
+        type="button"
+        className="btn-primary btn-sm"
+        disabled={!policy || !checked || busy}
+        onClick={() => void confirm()}
+      >
+        {busy ? "正在确认…" : "确认材料处理同意"}
+      </button>
+      {message && <p role="status">{message}</p>}
+    </div>
+  );
+}
+
 export function MaterialWorkspace({ course }: { course: Course }) {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [active, setActive] = useState<MaterialDetail | null>(null);
@@ -122,6 +204,9 @@ export function MaterialWorkspace({ course }: { course: Course }) {
                       {material.original_name} · 第 {material.version} 版
                     </button>
                     <ParseCoverage material={material} onChanged={() => updateMaterial(material.id)} />
+                    {material.needs_model_consent && (
+                      <ModelConsentControl material={material} onConfirmed={() => updateMaterial(material.id)} />
+                    )}
                     <button type="button" className="btn-danger-ghost btn-sm" onClick={() => setRemoveTarget(material)}>移除材料</button>
                   </li>
                 ))}

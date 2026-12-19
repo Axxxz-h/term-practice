@@ -16,8 +16,8 @@ SYSTEM_PROMPT = """你为大学生根据已提供的课程材料生成一题模�
 1. type_name、control、points、difficulty、focus_id 必须与 question_configuration 完全一致；difficulty 只能是“基础”“常规”或“综合”。
 2. evidence_ids 只能使用输入 evidence 中存在的 id 且不能为空；answer_evidence_ids、explanation_evidence_ids 同样必须使用输入中存在且非空的 id。
 3. answer 和 explanation 必须逐字摘自对应引用片段中的连续原文，不得改写、总结、拼接多个片段或添加“根据材料”等措辞。去掉空白和标点后，answer 必须完整出现在 answer_evidence_ids 对应片段中，explanation 必须完整出现在 explanation_evidence_ids 对应片段中。
-4. 单选 single_choice：options 给出 4 个互不相同的选项；其中至少一个选项是答案原文，answer 必须等于 options 中那一个完整选项字符串，不能只写 A/B/C/D 字母。
-5. 多选 multi_select：options 互不相同；answer 是 options 的数组子集；所有选中选项按顺序拼接（去空白和标点后）必须连续出现在 answer_evidence_ids 对应片段中。
+4. 单选 single_choice：options 必须恰好给出 4 个互不相同的非空选项；其中至少一个选项是答案原文，answer 必须等于 options 中那一个完整选项字符串，不能只写 A/B/C/D 字母。
+5. 多选 multi_select：options 必须恰好给出 4 个互不相同的非空选项；answer 是 options 的数组子集；所有选中选项按顺序拼接（去空白和标点后）必须连续出现在 answer_evidence_ids 对应片段中。
 6. 判断题 true_false：answer 必须是布尔值 true 或 false。
 7. 自动判分题（scoring_mode=automatic）的 rubric 必须是空数组 []。主观题（scoring_mode=rubric）的 rubric 每项为 {name, points}，points 为正数且各项合计必须等于题目 points。
 8. 如果 question_configuration.previous_validation_errors 非空，说明上一次输出未通过校验，必须逐条修正后重新输出完整 JSON。

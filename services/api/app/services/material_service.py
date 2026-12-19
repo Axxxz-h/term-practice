@@ -9,6 +9,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.core.settings import current_model_processing_notice_version
 from app.domain.course import Course
 from app.domain.material import Material, MaterialParseJob
 from app.domain.source_chunk import SourceChunk
@@ -165,6 +166,39 @@ class MaterialService:
                 Course.deleted_at.is_(None),
             )
         )
+
+    def needs_model_consent(self, material: Material) -> bool:
+        if not (
+            self.settings.model_provider == "openai-compatible"
+            and self.settings.model_data_external
+        ):
+            return False
+        return not (
+            material.model_processing_provider_label == self.settings.model_provider_label.strip()
+            and material.model_processing_notice_version
+            == current_model_processing_notice_version(self.settings)
+            and material.model_processing_consented_at is not None
+        )
+
+    def reconsent_model_processing(self, user_id: str, material_id: str) -> Material:
+        material = self.get_owned(user_id, material_id)
+        if material is None:
+            raise MaterialError(404, "材料不存在。")
+        if not (
+            self.settings.model_provider == "openai-compatible"
+            and self.settings.model_data_external
+        ):
+            return material
+        now = int(time())
+        material.model_processing_provider_label = self.settings.model_provider_label.strip()
+        material.model_processing_notice_version = current_model_processing_notice_version(
+            self.settings
+        )
+        material.model_processing_consented_at = now
+        material.updated_at = now
+        self.db.commit()
+        self.db.refresh(material)
+        return material
 
     def list_current(self, user_id: str, course_id: str) -> list[Material]:
         course = self.db.scalar(

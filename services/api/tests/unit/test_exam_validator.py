@@ -96,6 +96,50 @@ def test_fake_model_provider_parses_json_rejects_invalid_content_and_surfaces_ti
         FakeModelProvider(timeout=True).generate_json({}, [evidence], row)
 
 
+def test_choice_questions_require_exactly_four_distinct_non_empty_options() -> None:
+    evidence = source("矩阵乘法满足结合律。")
+    row = blueprint_row(
+        type_name="单项选择",
+        control="single_choice",
+        scoring_mode="automatic",
+        rubric_criteria=[],
+    )
+    valid = QuestionDraft.from_json(
+        {
+            "type_name": "单项选择",
+            "control": "single_choice",
+            "text": "矩阵乘法满足什么性质？",
+            "points": "2",
+            "difficulty": "基础",
+            "answer": "结合律",
+            "explanation": "矩阵乘法满足结合律。",
+            "focus_id": "focus-1",
+            "evidence_ids": [evidence.id],
+            "answer_evidence_ids": [evidence.id],
+            "explanation_evidence_ids": [evidence.id],
+            "options": ["结合律", "分配律", "交换律", "消去律"],
+            "rubric": [],
+        },
+        {evidence.id},
+    )
+    validator = ExamValidator()
+    assert validator.validate_question(
+        Question(valid, number=1), {evidence.id: evidence}, {"focus-1"}, row, "course-1", "基础"
+    ) == []
+
+    for options in (
+        ["结合律", "分配律", "交换律"],
+        ["结合律", "分配律", "交换律", "交换律"],
+        ["结合律", "分配律", "", ""],
+        ["结合律", "分配律", "交换律", "消去律", "多余项"],
+    ):
+        draft = replace(valid, options=tuple(options))
+        errors = validator.validate_question(
+            Question(draft, number=1), {evidence.id: evidence}, {"focus-1"}, row, "course-1", "基础"
+        )
+        assert "options_invalid" in {error.code for error in errors}
+
+
 def test_single_question_rejects_missing_or_foreign_source_and_bad_rubric() -> None:
     evidence = source()
     validator = ExamValidator()
