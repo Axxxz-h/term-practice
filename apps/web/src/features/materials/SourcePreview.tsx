@@ -37,10 +37,42 @@ function locationLabel(chunk: SourceChunk): string {
   return section;
 }
 
+export function looksGarbledFormula(text: string): boolean {
+  const compact = text.replace(/\s+/g, "");
+  if (compact.length < 40) return false;
+  if (/\)\s*,\s*\(/.test(text)) return true;
+  if (/(max|min|log|exp|INT)\s*(max|min|log|exp|INT)/i.test(text)) return true;
+  const denseSymbols = compact.match(/[()[\]{}|<>/\\=,+*^_]{3,}/g) ?? [];
+  if (denseSymbols.length >= 2) return true;
+  const open = (compact.match(/\(/g) ?? []).length;
+  const close = (compact.match(/\)/g) ?? []).length;
+  return Math.abs(open - close) >= 4 && compact.length < 800;
+}
+
 export function SourcePreview({ materialId, chunks, onSaved }: SourcePreviewProps) {
+  const attention = chunks.filter((chunk) => chunk.status === "needs_confirmation" || chunk.status === "failed");
+  const suspected = chunks.filter((chunk) => looksGarbledFormula(chunk.text));
   return (
     <section aria-labelledby="source-preview-heading">
       <h3 id="source-preview-heading">出处与解析缺口</h3>
+      {attention.length > 0 && (
+        <div role="status" className="parse-quality-summary">
+          <strong>解析质量提示</strong>
+          <p>
+            当前有 {attention.length} 个片段需要核对，公式、图表或扫描件可能在提取时出现乱码或缺失。
+            请对照原课件检查下方标出的片段，必要时填写补充文字并勾选确认。
+          </p>
+        </div>
+      )}
+      {suspected.length > 0 && (
+        <div role="status" className="parse-quality-summary is-garbled">
+          <strong>疑似公式或乱码</strong>
+          <p>
+            检测到 {suspected.length} 个片段的公式符号顺序异常或括号不匹配，直接用于出题可能导致题面错误。
+            建议先展开下方标有“疑似公式/乱码”的片段，对照原课件核对或补充。
+          </p>
+        </div>
+      )}
       {chunks.length === 0 && <p>解析任务尚未写入可预览片段。</p>}
       <ol>
         {chunks.map((chunk) => (
@@ -95,10 +127,14 @@ function SourceChunkCard({
     }
   }
 
+  const needsAttention = chunk.status === "needs_confirmation" || chunk.status === "failed";
+  const garbled = looksGarbledFormula(chunk.text);
+  const className = [needsAttention ? "chunk-attention" : "", garbled ? "chunk-garbled" : ""].filter(Boolean).join(" ");
   return (
     <li>
-      <article>
+      <article className={className || undefined}>
         <h4>{locationLabel(chunk)}</h4>
+        {garbled && <span className="chunk-quality-badge">疑似公式/乱码，请对照原课件核对</span>}
         {chunk.text ? <p style={{ whiteSpace: "pre-wrap" }}>{chunk.text}</p> : <p>没有可提取的文字。</p>}
         {chunk.user_transcription && chunk.user_transcription !== chunk.text && (
           <p>

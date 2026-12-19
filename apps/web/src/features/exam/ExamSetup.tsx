@@ -43,6 +43,7 @@ export function ExamSetup({ course }: { course: Course }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const attemptStorageKey = `term-practice:active-attempt:${course.id}`;
+  const jobStorageKey = `term-practice:active-job:${course.id}`;
   const [attemptId, setAttemptId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     try { return window.sessionStorage.getItem(attemptStorageKey); } catch { return null; }
@@ -55,12 +56,40 @@ export function ExamSetup({ course }: { course: Course }) {
     } catch { /* Session storage can be disabled. */ }
   }, [attemptId, attemptStorageKey]);
 
+  useEffect(() => {
+    if (attemptId) return;
+    let cancelled = false;
+    async function restoreActiveAttempt() {
+      try {
+        const response = await fetch(`${apiBase}/api/courses/${course.id}/attempts/active`, {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!response.ok || cancelled) return;
+        const active = (await response.json().catch(() => null)) as { id?: string } | null;
+        if (!cancelled && active?.id) setAttemptId(active.id);
+      } catch {
+        // 新标签或清缓存后恢复失败时仍可正常开始新作答。
+      }
+    }
+    void restoreActiveAttempt();
+    return () => { cancelled = true; };
+  }, [attemptId, course.id]);
+
   const load = useCallback(async () => {
     setLoading(true);
+    const savedJobId = (() => {
+      try { return window.localStorage.getItem(jobStorageKey); } catch { return null; }
+    })();
     try {
       const latestRequest = fetch(`${apiBase}/api/courses/${course.id}/exams/latest`, { credentials: "include", cache: "no-store" })
         .then((response) => (response.ok ? response.json() : null))
         .catch(() => null);
+      const restoredJobRequest = savedJobId
+        ? fetch(`${apiBase}/api/courses/${course.id}/exam-jobs/${savedJobId}`, { credentials: "include", cache: "no-store" })
+          .then((response) => (response.ok ? response.json() : null))
+          .catch(() => null)
+        : Promise.resolve(null);
       const responses = await Promise.all([
         fetch(`${apiBase}/api/courses/${course.id}/blueprints/latest`, { credentials: "include", cache: "no-store" }),
         fetch(`${apiBase}/api/courses/${course.id}/focus/latest`, { credentials: "include", cache: "no-store" }),
@@ -74,18 +103,45 @@ export function ExamSetup({ course }: { course: Course }) {
       setBlueprint(nextBlueprint);
       setFocus(nextFocus);
       setMaterials(nextMaterials);
-      const latestExam = (await latestRequest) as ExamSnapshot | null;
+      const [latestExam, restoredJob] = await Promise.all([
+        latestRequest as Promise<ExamSnapshot | null>,
+        restoredJobRequest as Promise<ExamBuildJob | null>,
+      ]);
       if (latestExam) setExam(latestExam);
+      if (restoredJob && (restoredJob.status === "queued" || restoredJob.status === "active")) {
+        setJob(restoredJob);
+        setMessage("已恢复上次未完成的组卷任务，正在继续生成。");
+      } else {
+        if (restoredJob?.status === "completed" && restoredJob.exam_id && !latestExam) {
+          const examResponse = await fetch(`${apiBase}/api/courses/${course.id}/exams/${restoredJob.exam_id}`, {
+            credentials: "include",
+            cache: "no-store",
+          }).catch(() => null);
+          if (examResponse?.ok) setExam((await examResponse.json()) as ExamSnapshot);
+        }
+        try {
+          if (savedJobId) window.localStorage.removeItem(jobStorageKey);
+        } catch { /* Local storage can be disabled. */ }
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "加载组卷配置失败。");
     } finally {
       setLoading(false);
     }
-  }, [course.id]);
+  }, [course.id, jobStorageKey]);
 
   useEffect(() => { void load(); }, [load]);
 
-  const updateJob = useCallback((next: ExamBuildJob) => setJob(next), []);
+  const updateJob = useCallback((next: ExamBuildJob) => {
+    setJob(next);
+    if (["completed", "failed", "canceled"].includes(next.status)) {
+      try {
+        if (window.localStorage.getItem(jobStorageKey) === next.id) {
+          window.localStorage.removeItem(jobStorageKey);
+        }
+      } catch { /* Local storage can be disabled. */ }
+    }
+  }, [jobStorageKey]);
   const receiveExam = useCallback((next: ExamSnapshot) => {
     setExam(next);
     setMessage("模拟卷已生成，可以先核对题面和材料出处。");
@@ -109,7 +165,9 @@ export function ExamSetup({ course }: { course: Course }) {
           material_version_ids: focus.material_version_ids,
         }),
       });
-      setJob(await jsonOrThrow<ExamBuildJob>(response));
+      const nextJob = await jsonOrThrow<ExamBuildJob>(response);
+      try { window.localStorage.setItem(jobStorageKey, nextJob.id); } catch { /* Local storage can be disabled. */ }
+      setJob(nextJob);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "组卷请求失败，请稍后重试。");
     } finally {
@@ -123,6 +181,7 @@ export function ExamSetup({ course }: { course: Course }) {
       method: "POST",
       credentials: "include",
     });
+    try { window.localStorage.removeItem(jobStorageKey); } catch { /* Local storage can be disabled. */ }
     setJob((current) => current ? { ...current, status: "canceled" } : current);
   }
 

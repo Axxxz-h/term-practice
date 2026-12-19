@@ -244,3 +244,37 @@ def test_course_deletion_revokes_attempt_and_review_access_before_purge(client, 
         f"/api/attempts/{attempt_id}/questions/{question_id}/report",
         json={"reason": "已删除课程", "exclude_from_attempt_score": False},
     ).status_code == 404
+
+
+def test_active_attempt_resumes_and_start_is_idempotent(client, app):
+    user_id = local_user(app)
+    course_id, exam_id, question_id = _fixture(app, user_id)
+    assert client.get(f"/api/courses/{course_id}/attempts/active").json() is None
+
+    first = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts")
+    assert first.status_code == 201
+    attempt_id = first.json()["id"]
+    assert client.post(
+        f"/api/attempts/{attempt_id}/answers",
+        json={"question_id": question_id, "answer": "自动保存的答案"},
+    ).status_code == 200
+
+    active = client.get(f"/api/courses/{course_id}/attempts/active")
+    assert active.status_code == 200
+    assert active.json()["id"] == attempt_id
+    assert active.json()["status"] == "in_progress"
+
+    resumed = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts")
+    assert resumed.status_code == 201
+    assert resumed.json()["id"] == attempt_id
+    assert resumed.json()["answers"][0]["answer"] == "自动保存的答案"
+
+    assert client.post(
+        f"/api/attempts/{attempt_id}/submit", headers={"Idempotency-Key": "submit-active"}
+    ).status_code == 200
+    assert client.get(f"/api/courses/{course_id}/attempts/active").json() is None
+
+
+def test_active_attempt_unknown_course_returns_not_found(client, app):
+    local_user(app)
+    assert client.get("/api/courses/does-not-exist/attempts/active").status_code == 404

@@ -80,6 +80,7 @@ export async function openAttempt(
     status: 201,
     json: { id: "attempt-1" },
   }));
+  await page.route("**/api/courses/course-1/attempts/active", (route) => route.fulfill({ json: null }));
   await page.route("**/api/attempts/attempt-1", (route) => route.fulfill({
     json: {
       id: "attempt-1",

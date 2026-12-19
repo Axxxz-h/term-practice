@@ -72,6 +72,10 @@ export function MaterialWorkspace({ course }: { course: Course }) {
   }, [loadMaterials]);
 
   useEffect(() => {
+    if (!active && materials.length > 0) void loadDetail(materials[0].id);
+  }, [active, loadDetail, materials]);
+
+  useEffect(() => {
     if (!active || (active.status !== "queued" && active.status !== "processing")) return;
     const timer = window.setInterval(() => {
       void loadMaterials();

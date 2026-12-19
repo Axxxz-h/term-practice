@@ -37,6 +37,18 @@ def start_attempt(
         _raise(error)
 
 
+@router.get("/api/courses/{course_id}/attempts/active")
+def get_active_attempt(
+    course_id: str,
+    user: Annotated[UserPrincipal, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict | None:
+    try:
+        return AttemptService(db).active(user.id, course_id)
+    except AttemptError as error:
+        _raise(error)
+
+
 @router.get("/api/attempts/{attempt_id}")
 def get_attempt(
     attempt_id: str,

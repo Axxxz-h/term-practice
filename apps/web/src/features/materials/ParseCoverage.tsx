@@ -62,6 +62,16 @@ export function ParseCoverage({ material, onChanged }: ParseCoverageProps) {
       ) : (
         <p>解析范围将在后台任务启动后显示。</p>
       )}
+      {material.coverage.needs_confirmation_units > 0 && (
+        <p className="parse-quality-hint">
+          有 {material.coverage.needs_confirmation_units} 处公式、图表或扫描内容需要人工核对，建议展开材料逐处确认后再组卷。
+        </p>
+      )}
+      {material.coverage.failed_units > 0 && (
+        <p className="parse-quality-hint is-error">
+          有 {material.coverage.failed_units} 处解析失败，可先重试；仍失败时展开材料手动补充原文。
+        </p>
+      )}
       {(material.status === "failed" || material.coverage.failed_units > 0) && (
         <button type="button" disabled={busy} onClick={() => updateTask("retry")}>
           重试失败位置

@@ -181,6 +181,31 @@ describe("material import and review", () => {
     });
   });
 
+  it("flags suspected garbled formulas before they are used for exam generation", () => {
+    render(
+      <SourcePreview
+        materialId="material-1"
+        chunks={[
+          {
+            id: "chunk-garbled",
+            unit_key: "page:5",
+            chunk_index: 4,
+            text: "最坏情况下的时间复杂性：\n),(maxmax INT(N)T\nNDI\n ),(max\n1\nINet\nk\ni\niiDI N",
+            status: "transcribed",
+            location: { page: 5 },
+            error_codes: ["unreadable_image"],
+            user_transcription: null,
+          },
+        ]}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("疑似公式或乱码")).toBeTruthy();
+    expect(screen.getByText(/检测到 1 个片段的公式符号顺序异常或括号不匹配/)).toBeTruthy();
+    expect(screen.getByText("疑似公式/乱码，请对照原课件核对")).toBeTruthy();
+  });
+
   it("asks before deleting a material and keeps the session cookie", async () => {
     const onDeleted = vi.fn();
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ removed: true }) });
