@@ -115,7 +115,15 @@ class ExamValidator:
             explanation_sources = [
                 evidence_by_id[item].text for item in draft.explanation_evidence_ids
             ]
-            if answer_text and not _supported(answer_text, source_texts):
+            if draft.control == "true_false" and isinstance(draft.answer, bool):
+                answer_supported = True
+            elif draft.control == "multi_select" and isinstance(draft.answer, list):
+                answer_supported = bool(draft.answer) and all(
+                    _supported(item, source_texts) for item in draft.answer
+                )
+            else:
+                answer_supported = bool(answer_text) and _supported(answer_text, source_texts)
+            if not answer_supported:
                 errors.append(
                     ValidationError(
                         "answer_not_supported", "参考答案无法在所引材料中找到依据", draft.id

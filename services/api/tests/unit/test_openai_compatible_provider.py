@@ -44,7 +44,12 @@ def _draft_payload(evidence_id="evidence-1"):
     }
 
 
-def _provider(handler, *, api_key="test-secret-token"):
+def _provider(handler, *, api_key="test-secret-token", **overrides):
+    options = {
+        "max_rate_limit_retries": 0,
+        "sleep": lambda _seconds: None,
+    }
+    options.update(overrides)
     return OpenAICompatibleModelProvider(
         base_url="https://model.example/v1/",
         api_key=api_key,
@@ -52,6 +57,7 @@ def _provider(handler, *, api_key="test-secret-token"):
         timeout_seconds=5,
         connect_timeout_seconds=2,
         transport=httpx.MockTransport(handler),
+        **options,
     )
 
 
@@ -198,6 +204,88 @@ def test_provider_maps_http_errors_without_returning_provider_body(status_code, 
 
     assert "test-secret-token" not in str(error.value)
     assert "sensitive-provider-detail" not in str(error.value)
+
+
+def test_provider_retries_rate_limits_with_retry_after_and_paces_later_calls():
+    calls = 0
+    sleeps: list[float] = []
+    evidence = _evidence()
+
+    def handler(_request: httpx.Request):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return httpx.Response(429, headers={"Retry-After": "7"}, json={"error": "busy"})
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps(_draft_payload(), ensure_ascii=False)},
+                    }
+                ]
+            },
+        )
+
+    provider = _provider(handler, max_rate_limit_retries=2, sleep=sleeps.append)
+    try:
+        first = provider.generate_json({}, [evidence], {"control": "long_text"})
+        second = provider.generate_json({}, [evidence], {"control": "long_text"})
+    finally:
+        provider.close()
+
+    assert first.text
+    assert second.text
+    assert calls == 3
+    assert sleeps[0] == 7.0
+    # After observing a 429, subsequent requests are paced to stay under the limit.
+    assert any(delay > 0 for delay in sleeps[1:])
+
+
+def test_provider_accepts_fenced_json_with_extra_fields_and_trailing_comma():
+    evidence = _evidence()
+    payload = {**_draft_payload(), "model_note": "ignore me"}
+    raw = json.dumps(payload, ensure_ascii=False)
+    fenced = "```json\n" + raw[:-1] + ",}\n```"
+    provider = _provider(
+        lambda _request: httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"finish_reason": "stop", "message": {"content": fenced}}
+                ]
+            },
+        )
+    )
+    try:
+        draft = provider.generate_json({}, [evidence], {"control": "long_text"})
+    finally:
+        provider.close()
+
+    assert draft.text == "根据材料说明二阶行列式的计算公式。"
+
+
+def test_provider_surfaces_safe_domain_feedback_for_retry():
+    payload = {**_draft_payload(), "evidence_ids": []}
+    provider = _provider(
+        lambda _request: httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": json.dumps(payload, ensure_ascii=False)},
+                    }
+                ]
+            },
+        )
+    )
+    try:
+        with pytest.raises(ModelProviderError, match="题目必须引用证据片段"):
+            provider.generate_json({}, [_evidence()], {"control": "long_text"})
+    finally:
+        provider.close()
 
 
 def test_provider_rejects_truncated_or_invalid_json():

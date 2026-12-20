@@ -171,6 +171,79 @@ def test_single_question_rejects_answer_not_supported_by_its_evidence() -> None:
     assert "answer_not_supported" in {error.code for error in errors}
 
 
+def test_multi_select_checks_each_selected_option_individually_against_evidence() -> None:
+    evidence = source(
+        "创建虚拟环境：conda create -n rag_system python=3.10。"
+        "核心价值：实现项目依赖的完全隔离。"
+    )
+    row = blueprint_row(
+        type_name="多项选择",
+        control="multi_select",
+        scoring_mode="automatic",
+        rubric_criteria=[],
+    )
+    payload = {
+        "type_name": "多项选择",
+        "control": "multi_select",
+        "text": "关于创建虚拟环境，下列说法正确的有哪些？",
+        "points": "2",
+        "difficulty": "基础",
+        "answer": ["conda create -n rag_system python=3.10", "实现项目依赖的完全隔离"],
+        "explanation": "创建虚拟环境：conda create -n rag_system python=3.10。",
+        "focus_id": "focus-1",
+        "evidence_ids": [evidence.id],
+        "answer_evidence_ids": [evidence.id],
+        "explanation_evidence_ids": [evidence.id],
+        "options": [
+            "conda create -n rag_system python=3.10",
+            "实现项目依赖的完全隔离",
+            "pip install rag_system",
+            "全局安装所有依赖",
+        ],
+        "rubric": [],
+    }
+    draft = QuestionDraft.from_json(payload, {evidence.id})
+    validator = ExamValidator()
+    args = ({evidence.id: evidence}, {"focus-1"}, row, "course-1", "基础")
+    assert validator.validate_question(Question(draft, number=1), *args) == []
+
+    bad = replace(draft, answer=["conda create -n rag_system python=3.10", "全局安装所有依赖"])
+    errors = validator.validate_question(Question(bad, number=1), *args)
+    assert "answer_not_supported" in {error.code for error in errors}
+
+
+def test_true_false_boolean_answer_does_not_require_substring_grounding() -> None:
+    evidence = source("矩阵乘法满足结合律。")
+    row = blueprint_row(
+        type_name="判断",
+        control="true_false",
+        scoring_mode="automatic",
+        rubric_criteria=[],
+    )
+    draft = QuestionDraft.from_json(
+        {
+            "type_name": "判断",
+            "control": "true_false",
+            "text": "矩阵乘法满足结合律吗？",
+            "points": "2",
+            "difficulty": "基础",
+            "answer": True,
+            "explanation": "矩阵乘法满足结合律。",
+            "focus_id": "focus-1",
+            "evidence_ids": [evidence.id],
+            "answer_evidence_ids": [evidence.id],
+            "explanation_evidence_ids": [evidence.id],
+            "options": [],
+            "rubric": [],
+        },
+        {evidence.id},
+    )
+    errors = ExamValidator().validate_question(
+        Question(draft, number=1), {evidence.id: evidence}, {"focus-1"}, row, "course-1", "基础"
+    )
+    assert errors == []
+
+
 def test_single_question_rejects_question_stem_without_material_support() -> None:
     evidence = source("矩阵乘法满足结合律。")
     draft = valid_draft(evidence, text="介绍现代机器学习模型的训练方法。")

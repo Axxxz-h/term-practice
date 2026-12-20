@@ -230,7 +230,7 @@ def test_failed_question_retries_are_persisted_and_never_publish_partial_exam(cl
     app.state.exam_queue = FakeExamQueue()
     created = request_exam(client, course, material_id, blueprint, focus, "retry-request")
     job_id = created.json()["id"]
-    app.state.model_provider = FakeModelProvider(responses=[{"bad": "payload"}] * 3)
+    app.state.model_provider = FakeModelProvider(responses=[{"bad": "payload"}] * 4)
 
     result = app.state.exam_builder.build(job_id)
 
@@ -242,7 +242,38 @@ def test_failed_question_retries_are_persisted_and_never_publish_partial_exam(cl
             session.scalar(select(ExamRecord).where(ExamRecord.course_id == course["id"])) is None
         )
         job = session.get(ExamBuildJob, job_id)
-        assert job.retry_counts["1"] == 3
+        assert job.retry_counts["1"] == 4
+        assert "重试 3 次后仍不合格" in result["gaps"][0]["message"]
+    finally:
+        session.close()
+
+
+def test_retry_after_failed_build_resumes_best_partial_progress(client, app):
+    _, course, material_id, blueprint, focus = prepare_course(
+        client, app, "exam-resume@example.edu"
+    )
+    app.state.exam_queue = FakeExamQueue()
+    first = request_exam(client, course, material_id, blueprint, focus, "resume-1").json()
+    session = app.state.session_factory()
+    try:
+        job = session.get(ExamBuildJob, first["id"])
+        job.status = "failed"
+        job.completed_questions = 1
+        job.progress = {"questions": {"1": {"stub": True}}}
+        job.gaps = [{"code": "question_generation_failed", "message": "暂时失败"}]
+        session.commit()
+    finally:
+        session.close()
+
+    second = request_exam(client, course, material_id, blueprint, focus, "resume-2")
+
+    assert second.status_code == 202
+    assert second.json()["id"] != first["id"]
+    assert second.json()["completed_questions"] == 1
+    session = app.state.session_factory()
+    try:
+        resumed = session.get(ExamBuildJob, second.json()["id"])
+        assert resumed.progress == {"questions": {"1": {"stub": True}}}
     finally:
         session.close()
 

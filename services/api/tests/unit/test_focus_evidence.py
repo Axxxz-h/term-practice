@@ -1,6 +1,9 @@
 from uuid import uuid4
 
 from app.domain.focus import EvidenceReference, FocusReason, parse_focus_candidates
+from app.domain.question import EvidenceChunk
+from app.services.exam_builder import _focus_candidates
+from app.services.focus_service import FocusService, is_boilerplate_text
 
 
 def _evidence(text: str, unit_key: str = "第1章") -> EvidenceReference:
@@ -174,3 +177,65 @@ def test_overlapping_chunks_from_one_position_do_not_count_as_repetition() -> No
     )
 
     assert points[0].reason is FocusReason.SYSTEM_SUGGESTION
+
+
+def test_default_focus_candidates_skip_slide_closing_boilerplate() -> None:
+    closing = _evidence("Thanks\n感谢聆听", "slide:11")
+    content = _evidence("向量空间是线性代数中的基本概念。", "slide:2")
+
+    candidates = FocusService._default_candidates(
+        {closing.id: closing, content.id: content}
+    )
+
+    assert [item["title"] for item in candidates] == ["向量空间是线性代数中的基本概念。"]
+    assert all("感谢聆听" not in item["title"] for item in candidates)
+    assert is_boilerplate_text("Thank you for watching!")
+    assert is_boilerplate_text("谢谢大家")
+    assert not is_boilerplate_text("谢谢函数用于阶乘计算")
+
+
+def test_exam_builder_skips_confirmed_focus_point_made_only_of_boilerplate() -> None:
+    junk = _evidence("Thanks\n感谢聆听", "slide:11")
+    content = _evidence("虚拟环境可以隔离项目依赖。", "slide:3")
+    chunk = EvidenceChunk(
+        id=junk.id,
+        course_id="course-1",
+        material_id="material-1",
+        material_version=1,
+        unit_key=junk.unit_key,
+        location=junk.location,
+        text=junk.text,
+        status="parsed",
+    )
+    content_chunk = EvidenceChunk(
+        id=content.id,
+        course_id="course-1",
+        material_id="material-1",
+        material_version=1,
+        unit_key=content.unit_key,
+        location=content.location,
+        text=content.text,
+        status="parsed",
+    )
+    points = {
+        "junk": {
+            "id": "junk",
+            "title": "Thanks",
+            "explanation": "Thanks",
+            "evidence_ids": [junk.id],
+        },
+        "content": {
+            "id": "content",
+            "title": "虚拟环境的作用",
+            "explanation": "虚拟环境可以隔离项目依赖。",
+            "evidence_ids": [content.id],
+        },
+    }
+
+    candidates = _focus_candidates(
+        {"type_name": "多项选择"},
+        points,
+        {junk.id: chunk, content.id: content_chunk},
+    )
+
+    assert [item["id"] for item in candidates] == ["content"]

@@ -21,11 +21,11 @@ from app.domain.question_report import EmptyQuestionReportLookup, QuestionReport
 from app.domain.source_chunk import SourceChunk
 from app.repos.exam_repo import ExamRepository
 from app.services.exam_validator import ExamValidator, question_fingerprint
-from app.services.focus_service import FocusService
+from app.services.focus_service import FocusService, is_boilerplate_text
 from app.services.model_provider import ModelProvider, ModelProviderError, call_with_timeout
 
 logger = logging.getLogger(__name__)
-MAX_QUESTION_ATTEMPTS = 3  # Initial generation plus two directed retries.
+MAX_QUESTION_ATTEMPTS = 4  # Initial generation plus three directed retries.
 JOB_LEASE_SECONDS = 300
 QUESTION_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -220,6 +220,9 @@ class ExamBuilder:
         total_questions = sum(
             int(row.get("question_count", 0)) for row in blueprint.payload["rows"]
         )
+        previous = self._resumable_progress(
+            db, user_id, course_id, blueprint.id, focus.id, requested_ids
+        )
         job = ExamBuildJob(
             id=str(uuid4()),
             course_id=course_id,
@@ -232,14 +235,47 @@ class ExamBuilder:
             focus_snapshot=confirmed,
             status="queued",
             total_questions=total_questions,
-            completed_questions=0,
+            completed_questions=len(previous),
             retry_counts={},
-            progress={"questions": {}},
+            progress={"questions": previous} if previous else {},
             gaps=[],
             created_at=int(time()),
             updated_at=int(time()),
         )
         return ExamRepository(db).create_job(job)
+
+    def _resumable_progress(
+        self,
+        db,
+        user_id: str,
+        course_id: str,
+        blueprint_version_id: str,
+        focus_version_id: str,
+        material_version_ids: list[str],
+    ) -> dict[str, dict]:
+        """Reuse already generated questions from a failed job with the same inputs."""
+        candidates = list(
+            db.scalars(
+                select(ExamBuildJob)
+                .where(
+                    ExamBuildJob.course_id == course_id,
+                    ExamBuildJob.user_id == user_id,
+                    ExamBuildJob.blueprint_version_id == blueprint_version_id,
+                    ExamBuildJob.focus_version_id == focus_version_id,
+                    ExamBuildJob.status == "failed",
+                )
+                .order_by(ExamBuildJob.created_at.desc())
+                .limit(20)
+            )
+        )
+        best: dict[str, dict] = {}
+        for candidate in candidates:
+            if list(candidate.material_version_ids or []) != material_version_ids:
+                continue
+            questions = dict((candidate.progress or {}).get("questions", {}))
+            if len(questions) > len(best):
+                best = questions
+        return best
 
     def build(self, job_id: str, worker_id: str = "inline") -> dict:
         claimed = self._claim(job_id, worker_id)
@@ -404,7 +440,9 @@ class ExamBuilder:
             "code": "question_generation_failed",
             "question_number": slot["number"],
             "question_type": row.get("type_name"),
-            "message": f"第 {slot['number']} 题重试 2 次后仍不合格：{last_error}",
+            "message": (
+                f"第 {slot['number']} 题重试 {MAX_QUESTION_ATTEMPTS - 1} 次后仍不合格：{last_error}"
+            ),
         }
 
     def _provider(self) -> ModelProvider:
@@ -738,6 +776,10 @@ def _focus_candidates(
         if applicable and row.get("type_name") not in applicable:
             continue
         evidence_ids = [item for item in point.get("evidence_ids", []) if item in evidence_by_id]
+        if is_boilerplate_text(str(point.get("title", ""))) and all(
+            is_boilerplate_text(evidence_by_id[item].text) for item in evidence_ids
+        ):
+            continue
         if evidence_ids:
             result.append({**point, "evidence_ids": evidence_ids})
     return result

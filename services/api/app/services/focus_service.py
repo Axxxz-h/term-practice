@@ -34,6 +34,52 @@ class FocusVersionNotConfirmed(ValueError):
 
 _CHAPTER_RE = re.compile(r"第\s*([0-9一二三四五六七八九十百]+)\s*章")
 _QUOTED_TOPIC_RE = re.compile(r"[《“\"]([^》”\"]+)[》”\"]")
+_BOILERPLATE_TOKENS = (
+    "thanksforyourattention",
+    "thanksforyourlistening",
+    "thanksforwatching",
+    "thankyouforyourattention",
+    "thankyouforyourlistening",
+    "thankyouforwatching",
+    "questionsandanswers",
+    "感谢各位老师",
+    "感谢各位同学",
+    "感谢聆听",
+    "感谢观看",
+    "感谢垂听",
+    "感谢收看",
+    "感谢大家",
+    "谢谢聆听",
+    "谢谢观看",
+    "谢谢垂听",
+    "谢谢收看",
+    "谢谢大家",
+    "谢谢老师",
+    "谢谢同学",
+    "敬请批评指正",
+    "请批评指正",
+    "下次再见",
+    "thankyou",
+    "thanks",
+    "questions",
+    "goodbye",
+    "byebye",
+    "感谢",
+    "谢谢",
+    "再见",
+    "qa",
+)
+
+
+def is_boilerplate_text(value: str) -> bool:
+    """Treat slide closing/cover filler (thanks, 感谢聆听, Q&A) as non-knowledge."""
+    compact = _compact(value)
+    if len(compact) < 2:
+        return True
+    residue = compact
+    for token in _BOILERPLATE_TOKENS:
+        residue = residue.replace(token, "")
+    return not residue
 
 
 def _number_key(value: str) -> str:
@@ -221,10 +267,10 @@ class FocusService:
             sentences = [
                 part.strip()
                 for part in re.split(r"(?<=[。！？；\n])|\n", item.text)
-                if part.strip()
+                if part.strip() and not is_boilerplate_text(part)
             ]
             if not sentences:
-                sentences = [item.text.strip()]
+                continue
             for sentence in sentences[:8]:
                 title = sentence[:80]
                 key = re.sub(r"\s+", "", sentence).casefold()
