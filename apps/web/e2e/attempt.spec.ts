@@ -1,13 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-import { mockAuthenticatedSession } from "../tests/e2e/support";
-
 test("A08/A09/A10/A13/A14 works through mobile answers, self-check, reporting, and submit", async ({ page }) => {
   let selfChecks: boolean[] | null = null;
   let excluded = false;
   let submitted = false;
   await page.setViewportSize({ width: 375, height: 667 });
-  await mockAuthenticatedSession(page);
   await page.route("**/api/courses", (route) => route.fulfill({ json: [{ id: "course-1", name: "通识课", created_at: 1 }] }));
   await page.route("**/api/courses/course-1/blueprints/latest", (route) => route.fulfill({ json: {
     id: "blueprint-1", version: 1, status: "validated", payload: { target_score: "2", duration_minutes: 30, exam_scope: "第一章", rows: [{ type_name: "简答题", question_count: 1 }] },

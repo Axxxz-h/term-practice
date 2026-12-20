@@ -29,7 +29,7 @@ export function CourseList({ courses, onDelete, onSelect }: CourseListProps) {
           <span className="course-orb" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
           <div className="course-main">
             <span className="course-name">{course.name}</span>
-            <span className="course-sub">独立复习空间 · 支持多份 PPT / PDF / Word 组合</span>
+            <span className="course-sub">本地复习空间 · 支持多份 PPT / PDF / Word 组合</span>
           </div>
           <div className="course-actions">
             {onSelect && (

@@ -4,7 +4,7 @@ Course deletion immediately marks the course unavailable and records a durable p
 
 ## Check a deletion
 
-Use the authenticated endpoint `GET /api/deletions/{deletion_id}` as the course owner. The response contains timestamps, overall status, stage status, retry counts, removed item counts, and safe error codes. It does not return course names, filenames, text, answers, or provider error details. A missing or differently owned deletion returns 404.
+Use the local endpoint `GET /api/deletions/{deletion_id}`. The response contains timestamps, overall status, stage status, retry counts, removed item counts, and safe error codes. It does not return course names, filenames, text, answers, or provider error details. A missing deletion returns 404.
 
 The web app removes the course immediately after the delete request is accepted and clears that course's local answer drafts. On the next successful course-list sync, it also clears drafts for courses that the server no longer returns, covering a browser that was offline while deletion was requested.
 
@@ -20,7 +20,7 @@ The current MVP has no external vector store, so its vector cleanup adapter is a
 
 ## 24-hour deadline
 
-At 23 hours, the worker records a warning with the deletion ID and `sla_warning_23h`. At 24 hours, it records `sla_breach_24h`, marks the request overdue, and leaves the purge eligible for retry. The authenticated status endpoint reports `sla_breached: true`. Check worker health, the last incomplete stage, and the corresponding object-store, queue, vector-store, or database dependency; restore the dependency and let the sweeper retry. A later successful purge changes the overall status to `complete` while retaining the breach timestamp for audit.
+At 23 hours, the worker records a warning with the deletion ID and `sla_warning_23h`. At 24 hours, it records `sla_breach_24h`, marks the request overdue, and leaves the purge eligible for retry. The status endpoint reports `sla_breached: true`. Check worker health, the last incomplete stage, and the corresponding object-store, queue, vector-store, or database dependency; restore the dependency and let the sweeper retry. A later successful purge changes the overall status to `complete` while retaining the breach timestamp for audit.
 
 ## Configure the question-generation model
 
@@ -32,4 +32,4 @@ The upload records the accepted notice version, provider label, and timestamp on
 
 The adapter sends only the selected evidence excerpts and question configuration, requests JSON output, validates every returned evidence ID against the selected course evidence, and leaves the exam validator as the final check. It does not log prompts or provider response bodies. HTTP failures are converted to safe error messages; the builder performs one initial request and at most two targeted retries per question. The adapter does not make hidden retries.
 
-Production startup rejects the fake/unavailable provider, missing key or model, weak session secrets, and non-HTTPS remote endpoints. The real provider is not contacted by the automated test suite; use an explicitly approved synthetic course and provider account for a live quality or performance run.
+Production startup rejects the fake/unavailable provider, missing key or model, and non-HTTPS remote endpoints. The real provider is not contacted by the automated test suite; use an explicitly approved synthetic course and provider account for a live quality or performance run.

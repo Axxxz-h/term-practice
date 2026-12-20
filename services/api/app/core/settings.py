@@ -23,26 +23,6 @@ class Settings(BaseSettings):
     course_max_material_count: int = 20
     course_max_material_bytes: int = 300 * 1024 * 1024
     material_parse_timeout_seconds: int = 600
-    session_secret: str = "local-development-only-change-me"
-    smtp_host: str = "localhost"
-    smtp_port: int = 1025
-    smtp_username: str = ""
-    smtp_password: str = ""
-    smtp_from_address: str = "no-reply@term-practice.local"
-    smtp_use_tls: bool = False
-    session_ttl_seconds: int = 30 * 24 * 60 * 60
-    # Set SESSION_COOKIE_SECURE=true when serving the API over HTTPS. When
-    # omitted, HTTPS web origins turn it on automatically and HTTP/LAN setups
-    # keep working with Next.js production builds.
-    session_cookie_secure: bool | None = None
-    # Use "none" only when the web app and API live on different sites (both
-    # must then be HTTPS). Same-host, LAN and subdomain deployments use "lax".
-    session_cookie_samesite: str = "lax"
-    # The historical local owner can only be claimed from loopback by default.
-    # Turn this on only when the original owner must claim over LAN/Internet.
-    legacy_claim_allow_remote: bool = False
-    email_verification_ttl_seconds: int = 86400
-    password_reset_ttl_seconds: int = 1800
     model_provider: Literal["fake", "unavailable", "openai-compatible"] = "fake"
     model_base_url: str = "https://api.openai.com/v1"
     model_proxy_url: str = ""
@@ -60,18 +40,6 @@ class Settings(BaseSettings):
         return [origin.strip().rstrip("/") for origin in self.web_origin.split(",") if origin.strip()]
 
     def validate_for_startup(self) -> None:
-        same_site = self.session_cookie_samesite.strip().lower()
-        if same_site not in {"lax", "strict", "none"}:
-            raise ValueError("SESSION_COOKIE_SAMESITE must be lax, strict, or none")
-        if same_site == "none":
-            origins = self.web_origins
-            secure = (
-                self.session_cookie_secure
-                if self.session_cookie_secure is not None
-                else bool(origins) and all(origin.startswith("https://") for origin in origins)
-            )
-            if not secure:
-                raise ValueError("SESSION_COOKIE_SECURE must be true when SESSION_COOKIE_SAMESITE=none")
         if self.model_timeout_seconds <= 0 or self.model_timeout_seconds > 120:
             raise ValueError("MODEL_TIMEOUT_SECONDS must be between 0 and 120")
         if self.model_connect_timeout_seconds <= 0 or self.model_connect_timeout_seconds > 10:
@@ -82,10 +50,6 @@ class Settings(BaseSettings):
             if self.model_data_external and not self.model_provider_label.strip():
                 raise ValueError("MODEL_PROVIDER_LABEL is required when model excerpts leave this service")
         if self.environment.strip().lower() in {"production", "prod"}:
-            weak = {"local-development-only-change-me", "", "changeme"}
-            secret = self.session_secret.strip()
-            if secret.lower() in weak or len(secret) < 32:
-                raise ValueError("SESSION_SECRET must be at least 32 characters in production")
             if self.model_provider != "openai-compatible":
                 raise ValueError("MODEL_PROVIDER must be openai-compatible in production")
             if not self.model_api_key.strip():

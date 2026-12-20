@@ -121,10 +121,6 @@ export function MaterialWorkspace({ course }: { course: Course }) {
         credentials: "include",
         cache: "no-store",
       });
-      if (response.status === 401) {
-        setMessage("登录状态已失效，请刷新页面重新登录。");
-        return;
-      }
       if (!response.ok) {
         setMessage("无法读取课程材料，请稍后重试。");
         return;

@@ -9,7 +9,6 @@ import { BlueprintEditor } from "../blueprint/BlueprintEditor";
 import { FocusReview } from "../focus/FocusReview";
 import { ExamSetup } from "../exam/ExamSetup";
 import { clearDraftsForCourse, clearDraftsForInactiveCourses } from "../attempt/draftStorage";
-import type { AuthUser } from "../auth/types";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -22,12 +21,7 @@ const courseTabs: Array<{ id: CourseTab; index: string; label: string }> = [
   { id: "exam", index: "04", label: "生成模拟卷" },
 ];
 
-interface CourseWorkspaceProps {
-  user?: AuthUser;
-  onUnauthorized?: () => void;
-}
-
-export function CourseWorkspace({ user, onUnauthorized }: CourseWorkspaceProps = {}) {
+export function CourseWorkspace() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -41,10 +35,6 @@ export function CourseWorkspace({ user, onUnauthorized }: CourseWorkspaceProps =
     setLoading(true);
     try {
       const response = await fetch(`${apiBase}/api/courses`, { credentials: "include", cache: "no-store" });
-      if (response.status === 401) {
-        onUnauthorized?.();
-        return;
-      }
       if (!response.ok) throw new Error("课程列表读取失败");
       const nextCourses = await response.json() as Course[];
       clearDraftsForInactiveCourses(nextCourses.map((course) => course.id));
@@ -55,7 +45,7 @@ export function CourseWorkspace({ user, onUnauthorized }: CourseWorkspaceProps =
     } finally {
       setLoading(false);
     }
-  }, [onUnauthorized]);
+  }, []);
 
   useEffect(() => {
     void loadCourses();
@@ -108,7 +98,7 @@ export function CourseWorkspace({ user, onUnauthorized }: CourseWorkspaceProps =
               <h2>准备好这次期末复习了吗？</h2>
               <p>每门课都可以组合多份课件，按「材料 → 蓝图 → 重点 → 模拟卷」四步完成一轮复习。</p>
             </div>
-            {user && <span className="home-scope-chip">独立空间 · {user.email}</span>}
+            <span className="home-scope-chip">个人本地空间</span>
           </div>
           <div className="home-grid">
             <section className="panel courses-panel">
@@ -162,7 +152,7 @@ export function CourseWorkspace({ user, onUnauthorized }: CourseWorkspaceProps =
             ) : courseTab === "focus" ? (
               <FocusReview course={selectedCourse} />
             ) : (
-              <ExamSetup key={selectedCourse.id} course={selectedCourse} userId={user?.id} />
+              <ExamSetup key={selectedCourse.id} course={selectedCourse} />
             )}
           </div>
         </div>

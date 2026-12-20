@@ -1,17 +1,4 @@
 const DRAFT_PREFIX = "term-practice:draft:";
-const WORKSPACE_PREFIX = "term-practice:";
-
-export function clearWorkspaceLocalState() {
-  try {
-    const storage = window.sessionStorage;
-    const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
-      .filter((key): key is string => key !== null && key.startsWith(WORKSPACE_PREFIX));
-    for (const key of keys) storage.removeItem(key);
-  } catch {
-    // Session storage may be disabled.
-  }
-  clearDrafts((key) => key.startsWith(WORKSPACE_PREFIX));
-}
 
 export function draftStorageKey(courseId: string, attemptId: string, questionId: string) {
   return `${DRAFT_PREFIX}${encodeURIComponent(courseId)}:${attemptId}:${questionId}`;

@@ -3,21 +3,9 @@ import pytest
 from app.core.settings import Settings, current_model_processing_notice_version
 
 
-def test_production_rejects_weak_session_secret_without_echoing_it() -> None:
-    secret = "do-not-leak-this-secret"
-    settings = Settings(environment="production", session_secret=secret)
-
-    with pytest.raises(ValueError) as error:
-        settings.validate_for_startup()
-
-    assert "SESSION_SECRET" in str(error.value)
-    assert secret not in str(error.value)
-
-
-def test_production_accepts_a_long_session_secret() -> None:
+def test_production_accepts_local_single_user_setup_with_live_model() -> None:
     settings = Settings(
         environment="production",
-        session_secret="safe-production-session-secret-32chars",
         model_provider="openai-compatible",
         model_api_key="provider-token-for-test-only",
         model_name="test-model",
@@ -26,18 +14,8 @@ def test_production_accepts_a_long_session_secret() -> None:
     settings.validate_for_startup()
 
 
-def test_production_rejects_a_whitespace_only_session_secret() -> None:
-    settings = Settings(environment="production", session_secret=" " * 40)
-
-    with pytest.raises(ValueError, match="SESSION_SECRET"):
-        settings.validate_for_startup()
-
-
 def test_production_requires_an_explicit_live_model_provider() -> None:
-    settings = Settings(
-        environment="production",
-        session_secret="safe-production-session-secret-32chars",
-    )
+    settings = Settings(environment="production")
 
     with pytest.raises(ValueError, match="MODEL_PROVIDER"):
         settings.validate_for_startup()
@@ -46,7 +24,6 @@ def test_production_requires_an_explicit_live_model_provider() -> None:
 def test_external_model_provider_requires_key_and_model_in_production() -> None:
     settings = Settings(
         environment="production",
-        session_secret="safe-production-session-secret-32chars",
         model_provider="openai-compatible",
         model_name="test-model",
     )

@@ -33,7 +33,7 @@ async function jsonOrThrow<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function ExamSetup({ course, userId }: { course: Course; userId?: string }) {
+export function ExamSetup({ course }: { course: Course }) {
   const [blueprint, setBlueprint] = useState<BlueprintSnapshot | null>(null);
   const [focus, setFocus] = useState<FocusSnapshot | null>(null);
   const [materials, setMaterials] = useState<MaterialSnapshot[]>([]);
@@ -42,9 +42,8 @@ export function ExamSetup({ course, userId }: { course: Course; userId?: string 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const storageScope = encodeURIComponent(userId ?? "local");
-  const attemptStorageKey = `term-practice:${storageScope}:active-attempt:${course.id}`;
-  const jobStorageKey = `term-practice:${storageScope}:active-job:${course.id}`;
+  const attemptStorageKey = `term-practice:active-attempt:${course.id}`;
+  const jobStorageKey = `term-practice:active-job:${course.id}`;
   const [attemptId, setAttemptId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     try { return window.sessionStorage.getItem(attemptStorageKey); } catch { return null; }

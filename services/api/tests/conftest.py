@@ -1,4 +1,3 @@
-import time
 from collections.abc import Iterator
 
 import pytest
@@ -7,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
-from app.core.security import ensure_local_user, token_digest
+from app.core.security import ensure_local_user
 from app.core.settings import Settings
 from app.domain import (  # noqa: F401
     attempt,
@@ -22,7 +21,6 @@ from app.domain import (  # noqa: F401
     review_item,
     source_chunk,
 )
-from app.domain.auth import UserSession
 from app.main import create_app
 from app.repos.question_report_repo import QuestionReportRepository
 from app.services.exam_builder import ExamBuilder
@@ -53,7 +51,6 @@ def app() -> Iterator:
     settings = Settings(
         database_url="sqlite+pysqlite://",
         environment="test",
-        session_secret="test-session-secret-that-is-long-enough-123",
     )
     application = create_app(settings)
     engine = create_engine(
@@ -77,29 +74,11 @@ def app() -> Iterator:
 
 @pytest.fixture
 def client(app) -> Iterator[ASGITestClient]:
-    user_id = local_user(app)
-    session = app.state.session_factory()
-    try:
-        raw_token = f"test-session-{user_id}"
-        now = int(time.time())
-        session.add(
-            UserSession(
-                user_id=user_id,
-                token_hash=token_digest(raw_token),
-                expires_at=now + 3600,
-                created_at=now,
-            )
-        )
-        session.commit()
-    finally:
-        session.close()
-    test_client = ASGITestClient(app)
-    test_client.cookies.set("session", raw_token)
-    yield test_client
+    yield ASGITestClient(app)
 
 
 def local_user(app) -> str:
-    """Return the historical local owner id, creating the row like the app does."""
+    """Return the built-in single local owner id, creating the row like the app does."""
     session = app.state.session_factory()
     try:
         return ensure_local_user(session).id
