@@ -152,6 +152,7 @@ def test_upload_rejects_unsupported_extension_and_file_over_30_mib(app, client) 
 def test_same_filename_creates_a_version_and_current_course_quota_is_enforced(app, client) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()
+    app.state.settings.course_max_material_count = 3
     local_user(app)
     course_id = _create_course(client)
 
@@ -161,11 +162,17 @@ def test_same_filename_creates_a_version_and_current_course_quota_is_enforced(ap
     assert first["id"] != second["id"]
     assert len(app.state.object_store.objects) == 2
 
-    for index in range(8):
+    for index in range(2):
         result = _upload(client, course_id, f"lecture-{index}.pdf", b"%PDF x")
         assert result.status_code == 202
     overflow = _upload(client, course_id, "overflow.pdf", b"%PDF x")
     assert overflow.status_code == 409
+    assert "重新上传同名课件" in overflow.json()["detail"] or "同名课件" in overflow.json()["detail"]
+
+    # Re-uploading an existing current file replaces it instead of consuming a new slot.
+    replacement = _upload(client, course_id, "lecture-0.pdf", b"%PDF replaced")
+    assert replacement.status_code == 202
+    assert replacement.json()["version"] == 2
 
 
 def test_retry_requeues_only_failed_work_and_cancel_is_terminal(app, client) -> None:

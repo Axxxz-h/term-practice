@@ -1,3 +1,4 @@
+import json
 import re
 from dataclasses import replace
 from time import time
@@ -262,31 +263,102 @@ class FocusService:
 
     @staticmethod
     def _default_candidates(evidence: dict[str, EvidenceReference]) -> list[dict]:
-        grouped: dict[str, dict] = {}
+        """Build review candidates fairly across every selected material.
+
+        Earlier versions sliced the first 40 sentences globally, which meant a
+        large first PPT could crowd out every later PPT/PDF. Here each material
+        is scored independently and candidates are merged round-robin so every
+        uploaded file contributes to the draft.
+        """
+        by_material: dict[str, list[EvidenceReference]] = {}
         for item in evidence.values():
-            sentences = [
-                part.strip()
-                for part in re.split(r"(?<=[。！？；\n])|\n", item.text)
-                if part.strip() and not is_boilerplate_text(part)
-            ]
-            if not sentences:
-                continue
-            for sentence in sentences[:8]:
-                title = sentence[:80]
-                key = re.sub(r"\s+", "", sentence).casefold()
-                candidate = grouped.setdefault(
-                    key,
-                    {
-                        "title": title,
-                        "chapter": item.unit_key,
-                        "explanation": sentence[:800],
-                        "applicable_question_types": [],
-                        "evidence_ids": [],
-                    },
-                )
-                if item.id not in candidate["evidence_ids"]:
-                    candidate["evidence_ids"].append(item.id)
-        return list(grouped.values())[:40]
+            by_material.setdefault(item.material_name or "未命名材料", []).append(item)
+
+        keyword_bonus = (
+            "定义", "定理", "性质", "公式", "步骤", "区别", "联系", "条件",
+            "分类", "包括", "是指", "称为", "作用", "原理", "方法", "特征",
+        )
+        per_material_candidates: list[list[dict]] = []
+        for material_name in sorted(by_material):
+            items = sorted(
+                by_material[material_name],
+                key=lambda entry: (json.dumps(entry.location, ensure_ascii=False, sort_keys=True), entry.id),
+            )
+            local_seen: dict[str, dict] = {}
+            for item in items:
+                sentences = [
+                    part.strip()
+                    for part in re.split(r"(?<=[。！？；\n])|\n", item.text)
+                    if part.strip()
+                ]
+                for position, sentence in enumerate(sentences):
+                    if is_boilerplate_text(sentence):
+                        continue
+                    compact = _compact(sentence)
+                    if len(compact) < 6 or len(compact) > 600:
+                        continue
+                    if re.fullmatch(r"(第?\d+[页章节部分]?|page\d+|p\d+|\d+)", compact):
+                        continue
+                    if (
+                        re.match(r"^第[一二三四五六七八九十百\d]+[章节讲课单元部分篇]", compact)
+                        and not re.search(r"[。！？；]", sentence)
+                        and len(compact) <= 12
+                    ):
+                        # 纯章节标题只用于定位，不应作为可考查的知识点。
+                        continue
+                    key = re.sub(r"\s+", "", sentence).casefold()
+                    candidate = local_seen.get(key)
+                    if candidate is None:
+                        candidate = {
+                            "title": sentence[:80],
+                            "chapter": item.unit_key,
+                            "explanation": sentence[:800],
+                            "applicable_question_types": [],
+                            "evidence_ids": [],
+                            "_score": sum(token in sentence for token in keyword_bonus),
+                            "_order": position,
+                        }
+                        local_seen[key] = candidate
+                    if item.id not in candidate["evidence_ids"]:
+                        candidate["evidence_ids"].append(item.id)
+            ranked = sorted(
+                local_seen.values(),
+                key=lambda entry: (-entry["_score"], entry["_order"]),
+            )[:16]
+            ranked.sort(key=lambda entry: entry["_order"])
+            per_material_candidates.append(ranked)
+
+        # Merge round-robin across materials, de-duplicating identical sentences
+        # found in multiple files while keeping every file's evidence attached.
+        merged: dict[str, dict] = {}
+        result: list[dict] = []
+        max_total = min(80, max(40, 16 * len(per_material_candidates)))
+        cursor = 0
+        while len(result) < max_total:
+            progressed = False
+            for bucket in per_material_candidates:
+                if cursor >= len(bucket):
+                    continue
+                candidate = bucket[cursor]
+                progressed = True
+                key = re.sub(r"\s+", "", candidate["title"]).casefold()
+                existing = merged.get(key)
+                if existing is None:
+                    cleaned = {
+                        name: value for name, value in candidate.items() if not name.startswith("_")
+                    }
+                    merged[key] = cleaned
+                    result.append(cleaned)
+                else:
+                    for evidence_id in candidate["evidence_ids"]:
+                        if evidence_id not in existing["evidence_ids"]:
+                            existing["evidence_ids"].append(evidence_id)
+                if len(result) >= max_total:
+                    break
+            if not progressed:
+                break
+            cursor += 1
+        return result
 
     @staticmethod
     def _point_snapshot(point: FocusPoint) -> dict:

@@ -194,6 +194,49 @@ def test_default_focus_candidates_skip_slide_closing_boilerplate() -> None:
     assert not is_boilerplate_text("谢谢函数用于阶乘计算")
 
 
+def test_default_focus_candidates_skip_bare_chapter_headings() -> None:
+    evidence = _evidence(
+        "第1章 算法基础\n算法是指解决问题的一系列清晰指令。\n第2章 线性表",
+        "slide:1",
+    )
+
+    candidates = FocusService._default_candidates({evidence.id: evidence})
+
+    titles = [item["title"] for item in candidates]
+    assert "第1章 算法基础" not in titles
+    assert "第2章 线性表" not in titles
+    assert titles == ["算法是指解决问题的一系列清晰指令。"]
+
+
+def test_default_focus_candidates_balance_every_uploaded_material() -> None:
+    first_sentences = "\n".join(
+        f"第一份课件第{i}条：线性空间的维数等于基向量的个数，并满足维数公式。" for i in range(30)
+    )
+    second = _evidence("第二份课件：特征值是特征多项式的根。", "slide:1")
+    second = EvidenceReference(
+        id=second.id,
+        unit_key=second.unit_key,
+        material_name="week-2.pptx",
+        location={"page": 1},
+        text=second.text,
+    )
+    large = _evidence(first_sentences, "slide:1")
+    large = EvidenceReference(
+        id=large.id,
+        unit_key=large.unit_key,
+        material_name="week-1.pptx",
+        location={"page": 1},
+        text=large.text,
+    )
+
+    candidates = FocusService._default_candidates({large.id: large, second.id: second})
+
+    titles = [item["title"] for item in candidates]
+    assert any("特征值" in title for title in titles)
+    assert any("线性空间的维数" in title for title in titles)
+    assert len(candidates) <= 80
+
+
 def test_exam_builder_skips_confirmed_focus_point_made_only_of_boilerplate() -> None:
     junk = _evidence("Thanks\n感谢聆听", "slide:11")
     content = _evidence("虚拟环境可以隔离项目依赖。", "slide:3")

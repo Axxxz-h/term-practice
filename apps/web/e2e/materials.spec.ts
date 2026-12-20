@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { mockAuthenticatedSession } from "../tests/e2e/support";
+
 const course = { id: "course-1", name: "线性代数", created_at: 1 };
 
 function material(
@@ -78,6 +80,7 @@ const scanDetail = {
 };
 
 async function openCourseList(page: Page) {
+  await mockAuthenticatedSession(page);
   await page.route("**/api/courses", (route) => route.fulfill({ json: [course] }));
   await page.route("**/api/config/data-processing", (route) => route.fulfill({
     json: { external_model_processing: false, provider_label: null, notice_version: "model-processing-v1" },

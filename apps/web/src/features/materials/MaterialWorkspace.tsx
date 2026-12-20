@@ -16,6 +16,22 @@ interface DataProcessingPolicy {
   notice_version: string;
 }
 
+function formatBytes(bytes: number | undefined | null) {
+  const value = Number.isFinite(bytes) ? Number(bytes) : 0;
+  if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MiB`;
+  if (value >= 1024) return `${Math.round(value / 1024)} KiB`;
+  return `${value} B`;
+}
+
+function fileFormat(material: { format?: string | null; original_name: string }) {
+  const explicit = material.format?.trim();
+  if (explicit) return explicit.toUpperCase();
+  const extension = material.original_name.includes(".")
+    ? material.original_name.split(".").pop()
+    : "";
+  return extension?.toUpperCase() || "FILE";
+}
+
 function ModelConsentControl({
   material,
   onConfirmed,
@@ -105,6 +121,10 @@ export function MaterialWorkspace({ course }: { course: Course }) {
         credentials: "include",
         cache: "no-store",
       });
+      if (response.status === 401) {
+        setMessage("登录状态已失效，请刷新页面重新登录。");
+        return;
+      }
       if (!response.ok) {
         setMessage("无法读取课程材料，请稍后重试。");
         return;
@@ -178,6 +198,14 @@ export function MaterialWorkspace({ course }: { course: Course }) {
     if (active?.id === materialId) void loadDetail(materialId);
   }
 
+  const totalBytes = materials.reduce((sum, item) => sum + (Number.isFinite(item.size_bytes) ? item.size_bytes : 0), 0);
+  const readyCount = materials.filter((item) => ["completed", "partial"].includes(item.status)).length;
+  const formatCounts = materials.reduce<Record<string, number>>((counts, item) => {
+    const key = fileFormat(item);
+    counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, {});
+
   return (
     <section aria-labelledby="materials-heading">
       <header className="tab-head">
@@ -185,38 +213,85 @@ export function MaterialWorkspace({ course }: { course: Course }) {
           <p className="section-kicker">STEP 01 · SOURCE MATERIALS</p>
           <h3 id="materials-heading">{course.name} · 课程材料</h3>
         </div>
-        <p className="tab-lead">导入课件并核对解析结果。后续重点与模拟题只会引用这里确认过的材料内容。</p>
+        <p className="tab-lead">可以同时导入同一门课的多份 PPT、PDF、Word。后续重点与模拟题只会引用这里确认过的材料内容，并标明各自出处。</p>
       </header>
-      {message && <p role="alert">{message}</p>}
+      {message && <p role="alert" className="inline-error">{message}</p>}
       <div className="materials-layout">
         <div className="stack">
           <MaterialUpload courseId={course.id} onUploaded={addUploaded} />
           <div className="panel material-list-panel">
+            <div className="material-panel-head">
+              <div>
+                <p className="section-kicker">ACTIVE COMBO</p>
+                <h4>当前课件组合</h4>
+              </div>
+              <span className="count-badge">{materials.length} 份</span>
+            </div>
+            {!loading && materials.length > 0 && (
+              <div className="material-combo-summary">
+                <span>{readyCount} 份可整理重点</span>
+                <span>{Object.entries(formatCounts).map(([format, count]) => `${format} ${count}`).join(" · ")}</span>
+                <span>合计 {formatBytes(totalBytes)}</span>
+              </div>
+            )}
+            <p className="material-combo-help">多份课件会同屏列出；点击任意一份查看解析缺口和原文片段。同名文件重传会替换当前版本。</p>
             {loading ? (
-              <p role="status">正在加载材料…</p>
+              <p role="status" className="loading-pill">正在加载材料…</p>
             ) : materials.length === 0 ? (
-              <p className="empty-state">还没有导入课件。</p>
+              <div className="empty-state course-empty">
+                <strong>还没有导入课件</strong>
+                <p>先上传这一门课的 PPT、PDF 或 Word，支持多份一起使用。</p>
+              </div>
             ) : (
-              <ul aria-label="课程材料">
-                {materials.map((material) => (
-                  <li key={material.id}>
-                    <button type="button" onClick={() => void loadDetail(material.id)}>
-                      {material.original_name} · 第 {material.version} 版
-                    </button>
-                    <ParseCoverage material={material} onChanged={() => updateMaterial(material.id)} />
-                    {material.needs_model_consent && (
-                      <ModelConsentControl material={material} onConfirmed={() => updateMaterial(material.id)} />
-                    )}
-                    <button type="button" className="btn-danger-ghost btn-sm" onClick={() => setRemoveTarget(material)}>移除材料</button>
-                  </li>
-                ))}
+              <ul aria-label="课程材料" className="material-cards">
+                {materials.map((material) => {
+                  const isActive = active?.id === material.id;
+                  return (
+                    <li key={material.id} className={`material-item ${isActive ? "is-active" : ""}`}>
+                      <div className="material-item-top">
+                        <button
+                          type="button"
+                          className="material-select"
+                          aria-pressed={isActive}
+                          onClick={() => void loadDetail(material.id)}
+                        >
+                          <span className="material-format" aria-hidden="true">{fileFormat(material)}</span>
+                          <span className="material-item-main">
+                            <strong>{material.original_name}</strong>
+                            <span>第 {material.version} 版 · {formatBytes(material.size_bytes)} · {material.coverage?.percent ?? 0}% 已解析</span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-danger-ghost btn-sm"
+                          onClick={() => setRemoveTarget(material)}
+                        >
+                          移除材料
+                        </button>
+                      </div>
+                      <ParseCoverage material={material} onChanged={() => updateMaterial(material.id)} />
+                      {material.needs_model_consent && (
+                        <ModelConsentControl material={material} onConfirmed={() => updateMaterial(material.id)} />
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
         </div>
         {active && (
           <div className="panel material-detail">
-            <h3>{active.original_name} · 第 {active.version} 版</h3>
+            <header className="material-detail-head">
+              <div>
+                <p className="section-kicker">SOURCE PREVIEW</p>
+                <h3>{active.original_name} · 第 {active.version} 版</h3>
+              </div>
+              <div className="material-detail-chips">
+                <span className="mini-chip">{fileFormat(active)}</span>
+                <span className="mini-chip">{formatBytes(active.size_bytes)}</span>
+              </div>
+            </header>
             <ParseCoverage material={active} onChanged={() => updateMaterial(active.id)} />
             <SourcePreview
               materialId={active.id}

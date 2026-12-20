@@ -33,7 +33,7 @@ async function jsonOrThrow<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function ExamSetup({ course }: { course: Course }) {
+export function ExamSetup({ course, userId }: { course: Course; userId?: string }) {
   const [blueprint, setBlueprint] = useState<BlueprintSnapshot | null>(null);
   const [focus, setFocus] = useState<FocusSnapshot | null>(null);
   const [materials, setMaterials] = useState<MaterialSnapshot[]>([]);
@@ -42,8 +42,9 @@ export function ExamSetup({ course }: { course: Course }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const attemptStorageKey = `term-practice:active-attempt:${course.id}`;
-  const jobStorageKey = `term-practice:active-job:${course.id}`;
+  const storageScope = encodeURIComponent(userId ?? "local");
+  const attemptStorageKey = `term-practice:${storageScope}:active-attempt:${course.id}`;
+  const jobStorageKey = `term-practice:${storageScope}:active-job:${course.id}`;
   const [attemptId, setAttemptId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     try { return window.sessionStorage.getItem(attemptStorageKey); } catch { return null; }
@@ -210,9 +211,18 @@ export function ExamSetup({ course }: { course: Course }) {
       />
     );
   }
-  const usableMaterialCount = materials.filter((item) => item.is_current && ["completed", "parsed"].includes(item.status)).length;
   const blueprintReady = Boolean(blueprint && blueprint.status === "validated");
   const focusReady = Boolean(focus && focus.status === "confirmed" && !focus.gaps.length);
+  const materialById = new Map(materials.map((item) => [item.id, item]));
+  const lockedMaterialIds = focus?.material_version_ids ?? [];
+  const lockedNames = lockedMaterialIds.map((id) => materialById.get(id)?.original_name).filter((name): name is string => Boolean(name));
+  const staleCount = lockedMaterialIds.filter((id) => {
+    const material = materialById.get(id);
+    return !material || !material.is_current;
+  }).length;
+  const currentReadyCount = materials.filter((item) => item.is_current && ["completed", "partial"].includes(item.status)).length;
+  const questionCount = blueprint?.payload.rows.reduce((sum, row) => sum + row.question_count, 0) ?? 0;
+
   return (
     <section aria-labelledby="exam-setup-heading">
       <header className="tab-head">
@@ -225,30 +235,82 @@ export function ExamSetup({ course }: { course: Course }) {
       {loading ? (
         <p role="status" className="loading-pill">正在加载组卷配置…</p>
       ) : (
-        <div className="exam-checks">
-          {!blueprintReady ? (
-            <div className="exam-check is-missing"><p role="alert">请先保存通过校验的考试蓝图。</p></div>
-          ) : blueprint ? (
-            <div className="exam-check is-ready">
-              <p>蓝图第 {blueprint.version} 版 · {blueprint.payload.target_score} 分 · {blueprint.payload.rows.reduce((sum, row) => sum + row.question_count, 0)} 题</p>
-            </div>
-          ) : null}
-          {!focus || focus.status !== "confirmed" ? (
-            <div className="exam-check is-missing"><p role="alert">请先完成重点确认。</p></div>
-          ) : (
-            <div className="exam-check is-ready">
-              <p>重点第 {focus.version} 版 · 使用 {usableMaterialCount} 份当前材料</p>
-            </div>
-          )}
+        <div className="exam-flow">
+          <div className={`exam-check ${blueprintReady ? "is-ready" : "is-missing"}`}>
+            <span className="exam-check-index" aria-hidden="true">02</span>
+            {blueprintReady && blueprint ? (
+              <>
+                <strong>蓝图第 {blueprint.version} 版已就绪</strong>
+                <p>{blueprint.payload.target_score} 分 · {questionCount} 题 · {blueprint.payload.duration_minutes} 分钟</p>
+              </>
+            ) : (
+              <>
+                <strong>还缺考试蓝图</strong>
+                <p role="alert">请先保存通过校验的考试蓝图。</p>
+              </>
+            )}
+          </div>
+          <div className={`exam-check ${focusReady ? "is-ready" : "is-missing"}`}>
+            <span className="exam-check-index" aria-hidden="true">03</span>
+            {focusReady && focus ? (
+              <>
+                <strong>重点第 {focus.version} 版已确认</strong>
+                <p>
+                  锁定 {lockedMaterialIds.length} 份课件
+                  {lockedNames.length > 0 ? `：${lockedNames.join("、")}` : ""}
+                </p>
+              </>
+            ) : (
+              <>
+                <strong>还缺已确认重点</strong>
+                <p role="alert">请先完成重点确认。</p>
+              </>
+            )}
+          </div>
+          <div className={`exam-check ${lockedMaterialIds.length > 0 ? "is-ready" : "is-missing"}`}>
+            <span className="exam-check-index" aria-hidden="true">01</span>
+            {lockedMaterialIds.length > 0 ? (
+              <>
+                <strong>已锁定 {lockedMaterialIds.length} 份课件版本</strong>
+                <p>
+                  当前另有 {currentReadyCount} 份可读课件
+                  {staleCount > 0 ? `，其中 ${staleCount} 份已不是当前版本` : ""}
+                </p>
+              </>
+            ) : (
+              <>
+                <strong>等待锁定课件组合</strong>
+                <p>当前有 {currentReadyCount} 份可读课件；确认重点时会锁定对应材料版本。</p>
+              </>
+            )}
+          </div>
         </div>
       )}
       {!loading && focus?.gaps.length ? <div role="alert" className="gap-box"><p>重点仍有材料缺口，补传材料后再组卷。</p></div> : null}
-      <div className="exam-actions">
-        <button type="button" className="btn-primary" onClick={() => void build()} disabled={loading || busy || !blueprint || blueprint.status !== "validated" || !focus || focus.status !== "confirmed" || Boolean(focus.gaps.length)}>
+      {!loading && focusReady && staleCount > 0 && (
+        <p className="exam-keep-note" role="status">
+          已确认重点中有 {staleCount} 份材料不是当前版本；系统会继续按重点快照锁定的版本组卷。如需使用新课件的重点，请回到「重点确认」重新整理。
+        </p>
+      )}
+      <div className="exam-actions panel">
+        <div>
+          <p className="section-kicker">READY TO BUILD</p>
+          <p>
+            {blueprintReady && focusReady
+              ? `将按蓝图生成 ${questionCount} 题模拟卷，并逐题核对材料出处。`
+              : "完成前面的蓝图与重点确认后，即可生成整套模拟卷。"}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => void build()}
+          disabled={loading || busy || !blueprint || blueprint.status !== "validated" || !focus || focus.status !== "confirmed" || Boolean(focus.gaps.length)}
+        >
           {busy ? "正在提交…" : "生成模拟卷"}
         </button>
-        {message && <p role="status">{message}</p>}
       </div>
+      {message && <p role="status" className="exam-message">{message}</p>}
       {job && !(job.status === "completed" && exam) && (
         <ExamBuildProgress courseId={course.id} job={job} onUpdate={updateJob} onExam={receiveExam} onCancel={() => void cancel()} />
       )}

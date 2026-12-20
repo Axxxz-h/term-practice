@@ -9,22 +9,42 @@ import { BlueprintEditor } from "../blueprint/BlueprintEditor";
 import { FocusReview } from "../focus/FocusReview";
 import { ExamSetup } from "../exam/ExamSetup";
 import { clearDraftsForCourse, clearDraftsForInactiveCourses } from "../attempt/draftStorage";
+import type { AuthUser } from "../auth/types";
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
-export function CourseWorkspace() {
+type CourseTab = "materials" | "blueprint" | "focus" | "exam";
+
+const courseTabs: Array<{ id: CourseTab; index: string; label: string }> = [
+  { id: "materials", index: "01", label: "材料管理" },
+  { id: "blueprint", index: "02", label: "考试蓝图" },
+  { id: "focus", index: "03", label: "重点确认" },
+  { id: "exam", index: "04", label: "生成模拟卷" },
+];
+
+interface CourseWorkspaceProps {
+  user?: AuthUser;
+  onUnauthorized?: () => void;
+}
+
+export function CourseWorkspace({ user, onUnauthorized }: CourseWorkspaceProps = {}) {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Course | null>(null);
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
-  const [courseTab, setCourseTab] = useState<"materials" | "blueprint" | "focus" | "exam">("materials");
+  const [courseTab, setCourseTab] = useState<CourseTab>("materials");
   const [deletionNotice, setDeletionNotice] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
 
   const loadCourses = useCallback(async () => {
     setLoading(true);
     try {
       const response = await fetch(`${apiBase}/api/courses`, { credentials: "include", cache: "no-store" });
+      if (response.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
       if (!response.ok) throw new Error("课程列表读取失败");
       const nextCourses = await response.json() as Course[];
       clearDraftsForInactiveCourses(nextCourses.map((course) => course.id));
@@ -35,30 +55,61 @@ export function CourseWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onUnauthorized]);
 
   useEffect(() => {
     void loadCourses();
-  }, [loadCourses]);
+  }, [loadCourses, reloadTick]);
 
   useEffect(() => {
-    const refreshAfterReconnect = () => void loadCourses();
+    const refreshAfterReconnect = () => {
+      setReloadTick((value) => value + 1);
+    };
     window.addEventListener("online", refreshAfterReconnect);
     return () => window.removeEventListener("online", refreshAfterReconnect);
-  }, [loadCourses]);
+  }, []);
+
+  function openCourse(course: Course) {
+    setSelectedCourse(course);
+    setCourseTab("materials");
+    setDeletionNotice("");
+  }
 
   if (loading && courses.length === 0 && !loadError) {
-    return <div className="loading-screen"><p role="status" className="loading-pill">正在加载课程…</p></div>;
+    return (
+      <div className="workspace-skeleton" aria-label="正在加载课程">
+        <div className="skeleton-panel" />
+        <div className="skeleton-panel is-short" />
+        <p role="status" className="sr-only">正在加载课程…</p>
+      </div>
+    );
   }
   if (loadError && courses.length === 0) {
-    return <div className="loading-screen"><p role="alert" className="loading-pill is-error">{loadError}</p></div>;
+    return (
+      <div className="loading-screen">
+        <p role="alert" className="loading-pill is-error">{loadError}</p>
+        <button type="button" className="btn-ghost btn-sm" onClick={() => setReloadTick((value) => value + 1)}>
+          重新加载
+        </button>
+      </div>
+    );
   }
 
   return (
     <section aria-labelledby="courses-heading" className="workspace">
-      {deletionNotice && <p role="status" className="notice-toast">删除请求已受理（{deletionNotice}）。</p>}
+      {deletionNotice && (
+        <p role="status" className="notice-toast">删除请求已受理（{deletionNotice}），后台会完成清理。</p>
+      )}
       {!selectedCourse ? (
         <div className="home-view">
+          <div className="home-welcome">
+            <div>
+              <p className="section-kicker">WORKSPACE OVERVIEW</p>
+              <h2>准备好这次期末复习了吗？</h2>
+              <p>每门课都可以组合多份课件，按「材料 → 蓝图 → 重点 → 模拟卷」四步完成一轮复习。</p>
+            </div>
+            {user && <span className="home-scope-chip">独立空间 · {user.email}</span>}
+          </div>
           <div className="home-grid">
             <section className="panel courses-panel">
               <header className="section-head">
@@ -66,10 +117,10 @@ export function CourseWorkspace() {
                   <p className="section-kicker">COURSE LIBRARY</p>
                   <h2 id="courses-heading">我的课程</h2>
                 </div>
-                <span className="count-badge" aria-hidden="true">{courses.length} 门</span>
+                <span className="count-badge" aria-label={`共 ${courses.length} 门课程`}>{courses.length} 门</span>
               </header>
-              {loadError && <p role="alert">{loadError}</p>}
-              <CourseList courses={courses} onDelete={setSelected} onSelect={setSelectedCourse} />
+              {loadError && <p role="alert" className="inline-error">{loadError}</p>}
+              <CourseList courses={courses} onDelete={setSelected} onSelect={openCourse} />
             </section>
             <aside className="panel create-panel" aria-label="创建课程">
               <CourseCreateForm onCreated={(course) => setCourses((current) => [course, ...current])} />
@@ -80,47 +131,30 @@ export function CourseWorkspace() {
         <div className="course-view">
           <h2 id="courses-heading" className="sr-only">我的课程</h2>
           <div className="workspace-bar panel">
-            <button type="button" className="btn-ghost" onClick={() => setSelectedCourse(null)}>返回课程</button>
+            <button type="button" className="btn-ghost btn-back" onClick={() => setSelectedCourse(null)}>
+              <span aria-hidden="true">←</span> 返回课程
+            </button>
             <div className="course-title">
               <p className="section-kicker">ACTIVE COURSE</p>
               <h2>{selectedCourse.name}</h2>
             </div>
             <nav className="tabs" aria-label="课程工作区">
-              <button
-                type="button"
-                className="glass-tab"
-                aria-pressed={courseTab === "materials"}
-                onClick={() => setCourseTab("materials")}
-              >
-                材料管理
-              </button>
-              <button
-                type="button"
-                className="glass-tab"
-                aria-pressed={courseTab === "blueprint"}
-                onClick={() => setCourseTab("blueprint")}
-              >
-                考试蓝图
-              </button>
-              <button
-                type="button"
-                className="glass-tab"
-                aria-pressed={courseTab === "focus"}
-                onClick={() => setCourseTab("focus")}
-              >
-                重点确认
-              </button>
-              <button
-                type="button"
-                className="glass-tab"
-                aria-pressed={courseTab === "exam"}
-                onClick={() => setCourseTab("exam")}
-              >
-                生成模拟卷
-              </button>
+              {courseTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className="glass-tab"
+                  aria-pressed={courseTab === tab.id}
+                  aria-current={courseTab === tab.id ? "step" : undefined}
+                  onClick={() => setCourseTab(tab.id)}
+                >
+                  <span className="tab-index" aria-hidden="true">{tab.index}</span>
+                  {tab.label}
+                </button>
+              ))}
             </nav>
           </div>
-          <div className="tab-content">
+          <div className="tab-content" key={`${selectedCourse.id}-${courseTab}`}>
             {courseTab === "materials" ? (
               <MaterialWorkspace course={selectedCourse} />
             ) : courseTab === "blueprint" ? (
@@ -128,7 +162,7 @@ export function CourseWorkspace() {
             ) : courseTab === "focus" ? (
               <FocusReview course={selectedCourse} />
             ) : (
-              <ExamSetup key={selectedCourse.id} course={selectedCourse} />
+              <ExamSetup key={selectedCourse.id} course={selectedCourse} userId={user?.id} />
             )}
           </div>
         </div>

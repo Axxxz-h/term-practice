@@ -1,5 +1,16 @@
 import type { Page } from "@playwright/test";
 
+export async function mockAuthenticatedSession(page: Page) {
+  await page.route("**/api/auth/status", (route) => route.fulfill({
+    json: {
+      authenticated: true,
+      user: { id: "e2e-user", email: "e2e@example.com" },
+      needs_legacy_claim: false,
+    },
+  }));
+  await page.route("**/api/auth/logout", (route) => route.fulfill({ status: 204 }));
+}
+
 export async function openAttempt(
   page: Page,
   control: "short_text" | "long_text",
@@ -11,6 +22,7 @@ export async function openAttempt(
   let serverTime = 100;
   const deadlineAt = options.timerSeconds ? serverTime + options.timerSeconds : null;
 
+  await mockAuthenticatedSession(page);
   await page.route("**/api/courses", (route) => route.fulfill({
     json: [{ id: "course-1", name: "通识课", created_at: 1 }],
   }));

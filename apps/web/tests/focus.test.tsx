@@ -101,6 +101,38 @@ describe("focus review", () => {
     ]);
   });
 
+  it("combines only the selected materials when extracting focus", async () => {
+    const twoMaterials = [
+      { id: "material-1", is_current: true, status: "completed", original_name: "week-1.pdf", format: "pdf", coverage: { percent: 100 } },
+      { id: "material-2", is_current: true, status: "partial", original_name: "week-2.pptx", format: "pptx", coverage: { percent: 80 } },
+    ];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/materials")) return { ok: true, json: async () => twoMaterials } as Response;
+      if (url.endsWith("/blueprints/latest")) return { ok: true, json: async () => blueprint } as Response;
+      if (url.endsWith("/focus/latest")) return { ok: true, json: async () => null } as Response;
+      if (url.endsWith("/focus/extract")) return { ok: true, json: async () => draft } as Response;
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<FocusReview course={course} />);
+    const second = await screen.findByRole("checkbox", { name: /week-2\.pptx/ });
+    expect((second as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(second);
+    expect(screen.getByText("已选 1 / 2 份")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "从材料整理重点" }));
+
+    await waitFor(() => {
+      const extractCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/focus/extract"));
+      expect(extractCall).toBeTruthy();
+      expect(JSON.parse(String(extractCall?.[1]?.body))).toMatchObject({
+        blueprint_version_id: "blueprint-1",
+        material_version_ids: ["material-1"],
+      });
+    });
+  });
+
   it("blocks confirmation while the selected exam scope has a material gap", async () => {
     const gapDraft = { ...draft, gaps: [{ requested_scope: "第9章", message: "请补传材料。" }] };
     vi.stubGlobal(

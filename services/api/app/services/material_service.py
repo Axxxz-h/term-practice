@@ -86,10 +86,19 @@ class MaterialService:
             (item for item in retained if item.normalized_name == normalized_name and item.is_current),
             None,
         )
-        if len(retained) >= self.settings.course_max_material_count:
-            raise MaterialError(409, "每门课程最多保留 10 个文件版本。")
+        current_items = [item for item in retained if item.is_current]
+        if previous is None and len(current_items) >= self.settings.course_max_material_count:
+            raise MaterialError(
+                409,
+                f"每门课程最多同时保留 {self.settings.course_max_material_count} 份课件；"
+                "上传同名课件会替换旧版本，也可以先移除不再使用的课件。",
+            )
         if sum(item.size_bytes for item in retained) + size > self.settings.course_max_material_bytes:
-            raise MaterialError(409, "课程保留的材料总量不能超过 100 MiB。")
+            max_mib = self.settings.course_max_material_bytes // (1024 * 1024)
+            raise MaterialError(
+                409,
+                f"课程保留的材料版本总量不能超过 {max_mib} MiB；请移除不再使用的课件版本后重试。",
+            )
 
         latest_version = self.db.scalar(
             select(func.max(Material.version)).where(

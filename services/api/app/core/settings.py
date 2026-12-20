@@ -20,8 +20,8 @@ class Settings(BaseSettings):
     object_store_access_key: str = "local-access-key"
     object_store_secret_key: str = "local-secret-key"
     material_max_file_bytes: int = 30 * 1024 * 1024
-    course_max_material_count: int = 10
-    course_max_material_bytes: int = 100 * 1024 * 1024
+    course_max_material_count: int = 20
+    course_max_material_bytes: int = 300 * 1024 * 1024
     material_parse_timeout_seconds: int = 600
     session_secret: str = "local-development-only-change-me"
     smtp_host: str = "localhost"
@@ -30,7 +30,17 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from_address: str = "no-reply@term-practice.local"
     smtp_use_tls: bool = False
-    session_ttl_seconds: int = 43200
+    session_ttl_seconds: int = 30 * 24 * 60 * 60
+    # Set SESSION_COOKIE_SECURE=true when serving the API over HTTPS. When
+    # omitted, HTTPS web origins turn it on automatically and HTTP/LAN setups
+    # keep working with Next.js production builds.
+    session_cookie_secure: bool | None = None
+    # Use "none" only when the web app and API live on different sites (both
+    # must then be HTTPS). Same-host, LAN and subdomain deployments use "lax".
+    session_cookie_samesite: str = "lax"
+    # The historical local owner can only be claimed from loopback by default.
+    # Turn this on only when the original owner must claim over LAN/Internet.
+    legacy_claim_allow_remote: bool = False
     email_verification_ttl_seconds: int = 86400
     password_reset_ttl_seconds: int = 1800
     model_provider: Literal["fake", "unavailable", "openai-compatible"] = "fake"
@@ -45,7 +55,23 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", env_file_encoding="utf-8", extra="ignore")
 
+    @property
+    def web_origins(self) -> list[str]:
+        return [origin.strip().rstrip("/") for origin in self.web_origin.split(",") if origin.strip()]
+
     def validate_for_startup(self) -> None:
+        same_site = self.session_cookie_samesite.strip().lower()
+        if same_site not in {"lax", "strict", "none"}:
+            raise ValueError("SESSION_COOKIE_SAMESITE must be lax, strict, or none")
+        if same_site == "none":
+            origins = self.web_origins
+            secure = (
+                self.session_cookie_secure
+                if self.session_cookie_secure is not None
+                else bool(origins) and all(origin.startswith("https://") for origin in origins)
+            )
+            if not secure:
+                raise ValueError("SESSION_COOKIE_SECURE must be true when SESSION_COOKIE_SAMESITE=none")
         if self.model_timeout_seconds <= 0 or self.model_timeout_seconds > 120:
             raise ValueError("MODEL_TIMEOUT_SECONDS must be between 0 and 120")
         if self.model_connect_timeout_seconds <= 0 or self.model_connect_timeout_seconds > 10:

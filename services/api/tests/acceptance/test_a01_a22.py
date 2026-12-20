@@ -11,10 +11,10 @@ from tests.integration.test_attempt_submit import (
     test_expired_attempt_freezes_server_answers_and_rejects_late_draft as _a13_deadline,
 )
 from tests.integration.test_course_isolation import (
-    test_account_endpoints_are_removed as _a12_no_accounts,
+    test_course_endpoints_require_login as _a12_requires_login,
 )
 from tests.integration.test_course_isolation import (
-    test_no_account_is_required_to_create_list_and_read_courses as _a12_no_login,
+    test_two_accounts_have_isolated_courses as _a12_account_isolation,
 )
 from tests.integration.test_delete_all_layers import (
     test_purge_deletes_objects_jobs_and_derived_database_rows as _a21_full_purge,
@@ -161,9 +161,9 @@ def test_a11_course_deletion_revokes_attempt_access_before_purge(client, app):
     _a11_revoke_exam_job(client, app)
 
 
-def test_a12_no_account_is_required_and_account_endpoints_are_removed(app):
-    _a12_no_login(app)
-    _a12_no_accounts(app)
+def test_a12_accounts_are_required_and_isolated(app):
+    _a12_requires_login(app)
+    _a12_account_isolation(app)
 
 
 def test_a13_expired_attempt_uses_only_server_received_answers(client, app):
