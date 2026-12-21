@@ -1,6 +1,7 @@
 import logging
 import re
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from time import time
 from typing import Any
@@ -26,6 +27,30 @@ from app.services.model_provider import ModelProvider, ModelProviderError, call_
 
 logger = logging.getLogger(__name__)
 MAX_QUESTION_ATTEMPTS = 4  # Initial generation plus three directed retries.
+# Bump when prompts, validators, or candidate filtering change so stale partial
+# progress from an older failed build is regenerated instead of being reused.
+BUILDER_PROGRESS_VERSION = 19
+_COURSE_META_PATTERN = re.compile(
+    r"(主讲教师|授课教师|任课教师|教师姓名|联系方式|邮箱|e-?mail|@[A-Za-z0-9._%+-]+|"
+    r"课程名称|授课时间|上课时间|学分|教材|参考书|考核方式|成绩评定|评分标准|课时安排)",
+    re.IGNORECASE,
+)
+_LEARNING_OBJECTIVE_TITLE = re.compile(
+    r"^[\s•·●▪\-*\uf0b7]*(?:理解|掌握|了解|熟悉|学会|能够|重点掌握)"
+)
+_FOCUS_DEFINITION_SYMBOL = re.compile(
+    r"^\s*[•·●▪\-*\uf0b7]*\s*([A-Za-zΑ-ωΩ]+)\s*(?:\([^)]*\))?\s*的?定义"
+)
+_LEARNING_CONTEXT_PATTERN = re.compile(r"(学习要点|学习目标|学习要求|本章要求|教学目标|课程目标)")
+
+
+@dataclass(frozen=True)
+class _QuestionHistory:
+    type_name: str
+    control: str
+    text: str
+    focus_id: str
+    answer_key: str = ""
 JOB_LEASE_SECONDS = 300
 QUESTION_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -237,7 +262,9 @@ class ExamBuilder:
             total_questions=total_questions,
             completed_questions=len(previous),
             retry_counts={},
-            progress={"questions": previous} if previous else {},
+            progress={"questions": previous, "builder_version": BUILDER_PROGRESS_VERSION}
+            if previous
+            else {"builder_version": BUILDER_PROGRESS_VERSION},
             gaps=[],
             created_at=int(time()),
             updated_at=int(time()),
@@ -271,6 +298,8 @@ class ExamBuilder:
         best: dict[str, dict] = {}
         for candidate in candidates:
             if list(candidate.material_version_ids or []) != material_version_ids:
+                continue
+            if (candidate.progress or {}).get("builder_version") != BUILDER_PROGRESS_VERSION:
                 continue
             questions = dict((candidate.progress or {}).get("questions", {}))
             if len(questions) > len(best):
@@ -313,6 +342,11 @@ class ExamBuilder:
                 continue
             candidates = _focus_candidates(slot["row"], focus_by_id, evidence_by_id)
             focus_point = candidates[(slot["number"] - 1) % len(candidates)]
+            existing_stems = [
+                d.get("text", "")
+                for d in generated.values()
+                if d.get("type_name") == slot["row"].get("type_name") and d.get("text")
+            ][-8:]
             row_for_provider = {
                 **slot["row"],
                 "focus_id": focus_point["id"],
@@ -322,11 +356,23 @@ class ExamBuilder:
                     "chapter": focus_point.get("chapter", ""),
                     "explanation": focus_point.get("explanation", ""),
                 },
+                "existing_question_stems": existing_stems,
             }
             evidence = [
                 evidence_by_id[item]
                 for item in focus_point["evidence_ids"]
                 if item in evidence_by_id
+            ]
+            current_history = [
+                _QuestionHistory(
+                    type_name=str(d.get("type_name", "")),
+                    control=str(d.get("control", "")),
+                    text=str(d.get("text", "")),
+                    focus_id=str(d.get("focus_id") or ""),
+                    answer_key=_answer_key(d.get("answer")),
+                )
+                for d in generated.values()
+                if isinstance(d, dict)
             ]
             gap = self._generate_slot(
                 job_id,
@@ -337,7 +383,8 @@ class ExamBuilder:
                 evidence,
                 evidence_by_id,
                 set(focus_by_id),
-                context["recent_questions"],
+                [*context["recent_questions"], *current_history],
+                len(slots) > 1,
             )
             if gap is not None:
                 self._fail(job_id, worker_id, [gap])
@@ -380,6 +427,7 @@ class ExamBuilder:
         evidence_by_id: dict[str, EvidenceChunk],
         focus_ids: set[str],
         recent_questions: list[QuestionRecord],
+        allow_same_focus_repetition: bool = False,
     ) -> dict | None:
         slot_key = str(slot["number"])
         last_error = "题目未通过结构和出处校验。"
@@ -410,6 +458,10 @@ class ExamBuilder:
             if draft.focus_id != focus_id:
                 last_error = "生成题目的重点与当前题位不匹配。"
                 continue
+            topic_error = _focus_topic_mismatch(draft, row)
+            if topic_error:
+                last_error = topic_error
+                continue
             question = Question(draft, number=slot["number"])
             single_exam = Exam(
                 course_id=self._job_course_id(job_id),
@@ -426,11 +478,52 @@ class ExamBuilder:
                 single_exam.course_id,
                 slot["difficulty"],
             )
-            duplicate = not errors and _duplicate_of_recent(draft, recent_questions)
+            if errors and {error.code for error in errors} == {"explanation_not_supported"}:
+                fallback_explanation = _grounded_explanation_fallback(draft, evidence_by_id)
+                if fallback_explanation:
+                    repaired = replace(draft, explanation=fallback_explanation)
+                    repaired_errors = ExamValidator(self.report_lookup).validate_question(
+                        Question(repaired, number=slot["number"]),
+                        evidence_by_id,
+                        focus_ids,
+                        row,
+                        single_exam.course_id,
+                        slot["difficulty"],
+                    )
+                    if not repaired_errors:
+                        draft = repaired
+                        errors = []
+            duplicate_match = (
+                None
+                if errors
+                else _first_duplicate(
+                    draft,
+                    recent_questions,
+                    allow_same_focus_repetition=allow_same_focus_repetition,
+                )
+            )
+            duplicate = duplicate_match is not None
             if duplicate:
-                last_error = "与最近一卷存在实质重复题。"
+                previous_text = str(getattr(duplicate_match, "text", ""))[:70]
+                previous_answer = getattr(duplicate_match, "answer", None)
+                previous_answer_text = (
+                    "、".join(str(item) for item in previous_answer)
+                    if isinstance(previous_answer, list)
+                    else str(previous_answer or "")
+                )[:70]
+                last_error = (
+                    f"本题与已有题目实质重复（已有题干：{previous_text}；该题答案："
+                    f"{previous_answer_text}）。必须更换考查角度：不要重复该题题干、答案或"
+                    "考查事实，改考当前重点中尚未被问到的其他原文要点。"
+                )
             elif errors:
-                last_error = "；".join(error.message for error in errors)
+                feedback = [error.message for error in errors]
+                codes = {error.code for error in errors}
+                if "explanation_not_supported" in codes:
+                    feedback.append("解析请直接摘录能证明答案的原文原句，避免改写或添加原文没有的限定词")
+                if "answer_not_supported" in codes:
+                    feedback.append("参考答案或所选选项必须能在所引片段中找到直接依据，请直接摘录原文要点，避免引入片段外内容")
+                last_error = "；".join(dict.fromkeys(feedback))
             if errors or duplicate:
                 continue
             if not self._save_question(job_id, worker_id, slot_key, draft, slot["number"]):
@@ -780,9 +873,26 @@ def _focus_candidates(
             is_boilerplate_text(evidence_by_id[item].text) for item in evidence_ids
         ):
             continue
+        if _is_low_value_focus_point(point, [evidence_by_id[item].text for item in evidence_ids]):
+            continue
         if evidence_ids:
             result.append({**point, "evidence_ids": evidence_ids})
     return result
+
+
+def _is_low_value_focus_point(point: dict, evidence_texts: list[str]) -> bool:
+    """Skip cover metadata and learning objectives that make poor exam questions."""
+    title = str(point.get("title", "")).strip()
+    evidence_text = "\n".join(evidence_texts).strip()
+    combined = f"{title}\n{evidence_text}"
+    compact = _compact(combined)
+    # Cover slides (instructor name, email, course title) carry no examinable knowledge.
+    if _COURSE_META_PATTERN.search(combined) and len(compact) <= 200:
+        return True
+    # "学习要点：理解…… / 掌握……" are study goals, not course facts to quiz on.
+    return bool(
+        _LEARNING_OBJECTIVE_TITLE.match(title) and _LEARNING_CONTEXT_PATTERN.search(combined)
+    )
 
 
 def _draft_json(draft: QuestionDraft) -> dict:
@@ -821,16 +931,256 @@ def _evidence_json(evidence: EvidenceChunk) -> dict:
     }
 
 
-def _duplicate_of_recent(draft: QuestionDraft, questions: list[QuestionRecord]) -> bool:
+_QUESTION_BOILERPLATE_PHRASES = (
+    "根据所给材料",
+    "根据课程材料",
+    "根据材料中",
+    "根据材料",
+    "结合材料",
+    "阅读材料",
+    "根据本章",
+    "根据本页",
+    "下列哪一项",
+    "下列哪项",
+    "下列哪些",
+    "下列关于",
+    "下列",
+    "以下",
+    "哪一项",
+    "哪项",
+    "哪些",
+    "正确的是",
+    "错误的是",
+    "不正确的是",
+    "正确的",
+    "错误",
+    "不正确",
+    "描述",
+    "表述",
+    "说法",
+    "叙述",
+    "关于",
+    "有关",
+    "请选择",
+    "请判断",
+    "请简述",
+    "请说明",
+    "请从",
+    "内容",
+    "的是",
+    "是",
+    "的",
+)
+
+
+def _focus_topic_mismatch(draft: QuestionDraft, row: dict) -> str | None:
+    """Reject definition questions that silently switched to another symbol in the same chunk."""
+    focus_point = row.get("focus_point") or {}
+    title = str(focus_point.get("title") or "")
+    match = _FOCUS_DEFINITION_SYMBOL.match(title)
+    if not match:
+        return None
+    symbol = match.group(1)
+    if len(symbol) > 4:
+        return None
+    if isinstance(draft.answer, str):
+        answer_text = draft.answer
+    elif isinstance(draft.answer, list):
+        answer_text = " ".join(item for item in draft.answer if isinstance(item, str))
+    else:
+        answer_text = ""
+    haystack = "\n".join([draft.text, draft.explanation, answer_text, *draft.options])
+    if re.search(rf"(?<![A-Za-z]){re.escape(symbol)}(?![A-Za-z])", haystack):
+        return None
+    return f"题目未围绕本重点“{symbol}的定义”出题，请勿换成同一片段中的其他定义或知识点。"
+
+
+def _bigrams(value: str) -> set[str]:
+    return {value[index : index + 2] for index in range(max(len(value) - 1, 0))}
+
+
+def _grounded_explanation_fallback(draft: QuestionDraft, evidence_by_id: dict) -> str | None:
+    """Replace a merely loosely phrased explanation with verbatim cited sentences."""
+    source_ids = list(draft.explanation_evidence_ids or draft.answer_evidence_ids)
+    units: list[str] = []
+    for source_id in source_ids:
+        source = evidence_by_id.get(source_id)
+        if source is None or not source.available:
+            continue
+        # Re-join wrapped slide lines inside each bullet block, then split into sentences.
+        for block in re.split(r"[\uf0b7•·●▪]", source.text):
+            joined = re.sub(r"\s*\n\s*", "", block).strip()
+            for sentence in re.split(r"(?<=[。；;！？!?])", joined):
+                sentence = sentence.strip()
+                if len(_compact(sentence)) >= 4:
+                    units.append(sentence)
+    if not units:
+        return None
+
+    if isinstance(draft.answer, str):
+        items = [draft.answer]
+    elif isinstance(draft.answer, list):
+        items = [item for item in draft.answer if isinstance(item, str)]
+    else:
+        items = []
+    if not items:
+        items = [draft.text]
+
+    selected: set[int] = set()
+    for item in items:
+        item_key = _compact(item)
+        if len(item_key) < 2:
+            continue
+        item_bigrams = _bigrams(item_key)
+        best_index: int | None = None
+        best_score = 0.0
+        for index, unit in enumerate(units):
+            unit_key = _compact(unit)
+            if not unit_key:
+                continue
+            if item_key in unit_key or (len(unit_key) >= 6 and unit_key in item_key):
+                score = 1000.0 + len(unit_key)
+            else:
+                overlap = len(item_bigrams & _bigrams(unit_key))
+                if overlap == 0:
+                    continue
+                score = overlap / max(len(item_bigrams), 1)
+            if score > best_score:
+                best_index = index
+                best_score = score
+        if best_index is not None and (best_score >= 1000.0 or best_score >= 0.45):
+            selected.add(best_index)
+
+    if not selected:
+        stem_bigrams = _bigrams(_compact(draft.text))
+        best_index = None
+        best_score = 0.0
+        for index, unit in enumerate(units):
+            overlap = len(stem_bigrams & _bigrams(_compact(unit)))
+            score = overlap / max(len(stem_bigrams), 1)
+            if score > best_score:
+                best_index = index
+                best_score = score
+        if best_index is not None and best_score >= 0.2:
+            selected.add(best_index)
+
+    if not selected:
+        return None
+    chosen: list[str] = []
+    length = 0
+    for index in sorted(selected):
+        unit = units[index]
+        if chosen and length + len(unit) > 1200:
+            break
+        chosen.append(unit)
+        length += len(unit)
+    return "\n".join(chosen) if chosen else None
+
+
+def _dedupe_core(value: str) -> str:
+    """Keep the topic-specific part of a stem so shared exam templates do not look duplicate."""
+    compact = _compact(value)
+    for phrase in _QUESTION_BOILERPLATE_PHRASES:
+        compact = compact.replace(_compact(phrase), "")
+    return compact
+
+
+def _answer_key(answer: object) -> str:
+    if isinstance(answer, str):
+        return _compact(answer)
+    if isinstance(answer, list):
+        keys = sorted(_compact(item) for item in answer if isinstance(item, str) and item.strip())
+        return "|".join(key for key in keys if key)
+    return ""
+
+
+def _first_duplicate(
+    draft: QuestionDraft,
+    questions: list,
+    *,
+    allow_same_focus_repetition: bool = False,
+) -> object | None:
     normalized = _compact(draft.text)
+    core = _dedupe_core(draft.text) or normalized
+    draft_answer_key = _answer_key(draft.answer)
+    draft_focus_id = getattr(draft, "focus_id", None)
     for previous in questions:
         if previous.type_name != draft.type_name or previous.control != draft.control:
             continue
-        if previous.focus_id != draft.focus_id:
+        if (
+            allow_same_focus_repetition
+            and getattr(previous, "exam_id", None)
+            and draft_focus_id
+            and getattr(previous, "focus_id", None) == draft_focus_id
+        ):
+            # Blueprints cycle a small set of focus points across exams. A later
+            # exam asking the same canonical question for the same focus is not
+            # a duplicate in the harmful sense (repeating a focus point is by
+            # design), while duplicates inside one exam remain blocked below.
             continue
-        if SequenceMatcher(None, normalized, _compact(previous.text)).ratio() >= 0.86:
-            return True
-    return False
+        previous_normalized = _compact(previous.text)
+        previous_core = _dedupe_core(previous.text) or previous_normalized
+        previous_answer_key = getattr(previous, "answer_key", "") or _answer_key(
+            getattr(previous, "answer", None)
+        )
+        if (
+            not getattr(previous, "exam_id", None)
+            and draft_answer_key
+            and len(draft_answer_key) >= 6
+            and previous_answer_key
+            and len(previous_answer_key) >= 6
+            and (
+                draft_answer_key == previous_answer_key
+                or draft_answer_key in previous_answer_key
+                or previous_answer_key in draft_answer_key
+                or SequenceMatcher(
+                    None, draft_answer_key, previous_answer_key, autojunk=False
+                ).ratio()
+                >= 0.8
+            )
+            and (
+                core in previous_core
+                or previous_core in core
+                or SequenceMatcher(None, core, previous_core, autojunk=False).ratio() >= 0.5
+                or (
+                    len(set(core)) >= 4
+                    and len(set(core) & set(previous_core)) / len(set(core) | set(previous_core))
+                    >= 0.65
+                )
+            )
+        ):
+            return previous
+        if (
+            min(len(core), len(previous_core)) >= 6
+            and (core in previous_core or previous_core in core)
+        ):
+            return previous
+        if (
+            min(len(normalized), len(previous_normalized)) >= 8
+            and (normalized in previous_normalized or previous_normalized in normalized)
+        ):
+            return previous
+        if SequenceMatcher(None, core, previous_core).ratio() >= 0.86:
+            return previous
+        if SequenceMatcher(None, normalized, previous_normalized).ratio() >= 0.94:
+            return previous
+    return None
+
+
+def _duplicate_of_recent(
+    draft: QuestionDraft,
+    questions: list,
+    *,
+    allow_same_focus_repetition: bool = False,
+) -> bool:
+    return (
+        _first_duplicate(
+            draft,
+            questions,
+            allow_same_focus_repetition=allow_same_focus_repetition,
+        )
+        is not None
+    )
 
 
 def _compact(value: str) -> str:

@@ -101,6 +101,63 @@ describe("material import and review", () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 
+  it("asks for explicit confirmation before reparsing with local OCR", async () => {
+    const onChanged = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => material });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ParseCoverage material={material} onChanged={onChanged} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "用本机 OCR 重新解析" }));
+    expect(screen.getByText(/从头重跑整份材料/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "暂不重新解析" }));
+    expect(screen.queryByRole("button", { name: "确认重新解析" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "用本机 OCR 重新解析" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认重新解析" }));
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8000/api/materials/material-1/reparse",
+      expect.objectContaining({ method: "POST", credentials: "include" }),
+    );
+  });
+
+  it("shows OCR metadata badge and image label for parsed image content", () => {
+    render(
+      <SourcePreview
+        materialId="material-1"
+        chunks={[
+          {
+            id: "chunk-ocr",
+            unit_key: "page:1",
+            chunk_index: 0,
+            text: "Gradient descent update rule",
+            status: "parsed",
+            location: {
+              page: 1,
+              image: true,
+              ocr: {
+                engine: "rapidocr",
+                images: 1,
+                recognized_images: 1,
+                failed_images: 0,
+                lines: 1,
+                avg_score: 0.96,
+                full_page: true,
+              },
+            },
+            error_codes: [],
+            user_transcription: null,
+          },
+        ]}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("图片内容")).toBeTruthy();
+    expect(screen.getByText("整页 OCR · 已识别图片 · 置信度 96%")).toBeTruthy();
+  });
+
   it("requires explicit confirmation before saving a source transcription", async () => {
     const onSaved = vi.fn();
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
@@ -125,7 +182,7 @@ describe("material import and review", () => {
     );
 
     expect(screen.getByText("第 2 页")).toBeTruthy();
-    expect(screen.getByText("图片或扫描内容需要人工核对")).toBeTruthy();
+    expect(screen.getByText("图片或扫描内容未能可靠识别，请人工核对")).toBeTruthy();
     const save = screen.getByRole("button", { name: "保存确认内容" }) as HTMLButtonElement;
     fireEvent.change(screen.getByLabelText("补充并核对这处内容"), {
       target: { value: "A = B" },

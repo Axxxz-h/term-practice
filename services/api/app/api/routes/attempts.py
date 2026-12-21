@@ -49,6 +49,18 @@ def get_active_attempt(
         _raise(error)
 
 
+@router.get("/api/courses/{course_id}/attempts/latest")
+def get_latest_submitted_attempt(
+    course_id: str,
+    user: Annotated[UserPrincipal, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict | None:
+    try:
+        return AttemptService(db).latest_submitted(user.id, course_id)
+    except AttemptError as error:
+        _raise(error)
+
+
 @router.get("/api/attempts/{attempt_id}")
 def get_attempt(
     attempt_id: str,

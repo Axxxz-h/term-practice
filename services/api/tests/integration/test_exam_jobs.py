@@ -8,6 +8,7 @@ from app.domain.exam import Exam as ExamRecord
 from app.domain.exam import ExamBuildJob
 from app.domain.material import Material
 from app.domain.source_chunk import SourceChunk
+from app.services.exam_builder import BUILDER_PROGRESS_VERSION
 from app.services.model_provider import FakeModelProvider
 from app.worker import reconcile_exam_jobs
 from tests.conftest import local_user
@@ -259,7 +260,10 @@ def test_retry_after_failed_build_resumes_best_partial_progress(client, app):
         job = session.get(ExamBuildJob, first["id"])
         job.status = "failed"
         job.completed_questions = 1
-        job.progress = {"questions": {"1": {"stub": True}}}
+        job.progress = {
+            "builder_version": BUILDER_PROGRESS_VERSION,
+            "questions": {"1": {"stub": True}},
+        }
         job.gaps = [{"code": "question_generation_failed", "message": "暂时失败"}]
         session.commit()
     finally:
@@ -273,7 +277,10 @@ def test_retry_after_failed_build_resumes_best_partial_progress(client, app):
     session = app.state.session_factory()
     try:
         resumed = session.get(ExamBuildJob, second.json()["id"])
-        assert resumed.progress == {"questions": {"1": {"stub": True}}}
+        assert resumed.progress == {
+            "builder_version": BUILDER_PROGRESS_VERSION,
+            "questions": {"1": {"stub": True}},
+        }
     finally:
         session.close()
 

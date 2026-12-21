@@ -20,8 +20,9 @@ interface ParseCoverageProps {
 export function ParseCoverage({ material, onChanged }: ParseCoverageProps) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmReparse, setConfirmReparse] = useState(false);
 
-  async function updateTask(action: "retry" | "cancel") {
+  async function updateTask(action: "retry" | "cancel" | "reparse") {
     setBusy(true);
     setMessage("");
     try {
@@ -34,6 +35,7 @@ export function ParseCoverage({ material, onChanged }: ParseCoverageProps) {
         setMessage(body.detail ?? "暂时无法更新解析任务。");
         return;
       }
+      setConfirmReparse(false);
       onChanged();
     } catch {
       setMessage("网络暂时不可用，请稍后重试。");
@@ -41,6 +43,9 @@ export function ParseCoverage({ material, onChanged }: ParseCoverageProps) {
       setBusy(false);
     }
   }
+
+  const activeTask = material.status === "queued" || material.status === "processing";
+  const canReparse = !activeTask && (material.status === "completed" || material.status === "partial" || material.status === "failed" || material.status === "canceled");
 
   return (
     <div aria-label={`${material.original_name} 解析覆盖`} className="coverage">
@@ -64,7 +69,7 @@ export function ParseCoverage({ material, onChanged }: ParseCoverageProps) {
       )}
       {material.coverage.needs_confirmation_units > 0 && (
         <p className="parse-quality-hint">
-          有 {material.coverage.needs_confirmation_units} 处公式、图表或扫描内容需要人工核对，建议展开材料逐处确认后再组卷。
+          有 {material.coverage.needs_confirmation_units} 处图片、公式、图表或扫描内容未能自动可靠识别，建议展开材料逐处核对后再组卷；也可用本机 OCR 重新解析整份材料。
         </p>
       )}
       {material.coverage.failed_units > 0 && (
@@ -77,7 +82,25 @@ export function ParseCoverage({ material, onChanged }: ParseCoverageProps) {
           重试失败位置
         </button>
       )}
-      {(material.status === "queued" || material.status === "processing") && (
+      {canReparse && !confirmReparse && (
+        <button type="button" disabled={busy} onClick={() => setConfirmReparse(true)}>
+          用本机 OCR 重新解析
+        </button>
+      )}
+      {confirmReparse && (
+        <div role="group" aria-label="确认重新解析" className="reparse-confirm">
+          <p>
+            将用当前解析器（含本机 OCR）从头重跑整份材料，旧的重点出处可能变为不可用，需要重新确认重点。
+          </p>
+          <button type="button" disabled={busy} onClick={() => void updateTask("reparse")}>
+            {busy ? "正在提交…" : "确认重新解析"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => setConfirmReparse(false)}>
+            暂不重新解析
+          </button>
+        </div>
+      )}
+      {activeTask && (
         <button type="button" disabled={busy} onClick={() => updateTask("cancel")}>
           取消解析
         </button>

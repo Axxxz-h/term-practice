@@ -9,12 +9,18 @@ from app.domain.material import Material, MaterialParseJob
 from app.domain.source_chunk import ParserErrorCode, SourceChunk
 from app.services.parsers.common import ParsedSourceUnit, chunk_text
 from app.services.parsers.docx import parse_docx
+from app.services.parsers.image import parse_image
 from app.services.parsers.pdf import parse_pdf
 from app.services.parsers.pptx import parse_pptx
 
 logger = logging.getLogger(__name__)
 Parser = Callable[[bytes], list[ParsedSourceUnit]]
-PARSERS: dict[str, Parser] = {"pdf": parse_pdf, "pptx": parse_pptx, "docx": parse_docx}
+PARSERS: dict[str, Parser] = {
+    "pdf": parse_pdf,
+    "pptx": parse_pptx,
+    "docx": parse_docx,
+    "image": parse_image,
+}
 
 
 def _unit_statuses(db: Session, material_id: str) -> dict[str, set[str]]:

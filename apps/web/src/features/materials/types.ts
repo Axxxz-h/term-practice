@@ -20,13 +20,38 @@ export interface Material {
   needs_model_consent?: boolean;
 }
 
+export interface OcrMetadata {
+  engine?: string;
+  images?: number;
+  recognized_images?: number;
+  failed_images?: number;
+  lines?: number;
+  avg_score?: number;
+  full_page?: boolean;
+}
+
+export interface SourceLocation {
+  page?: number;
+  char_start?: number;
+  char_end?: number;
+  slide?: number;
+  title?: string;
+  heading_path?: string[];
+  paragraph?: number;
+  table?: number;
+  row?: number;
+  cell?: number;
+  image?: boolean;
+  ocr?: OcrMetadata;
+}
+
 export interface SourceChunk {
   id: string;
   unit_key: string;
   chunk_index: number;
   text: string;
   status: "parsed" | "needs_confirmation" | "failed" | "transcribed";
-  location: Record<string, string | number | string[]>;
+  location: SourceLocation;
   error_codes: string[];
   user_transcription: string | null;
 }

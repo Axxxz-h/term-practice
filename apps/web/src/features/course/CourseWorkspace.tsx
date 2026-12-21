@@ -94,9 +94,9 @@ export function CourseWorkspace() {
         <div className="home-view">
           <div className="home-welcome">
             <div>
-              <p className="section-kicker">WORKSPACE OVERVIEW</p>
-              <h2>准备好这次期末复习了吗？</h2>
-              <p>每门课都可以组合多份课件，按「材料 → 蓝图 → 重点 → 模拟卷」四步完成一轮复习。</p>
+              <p className="section-kicker">YOUR WORKSPACE</p>
+              <h2>这次期末，从容一点。</h2>
+              <p>每门课都可以组合多份课件，沿着「材料 → 蓝图 → 重点 → 模拟卷」四步完成一轮复习。</p>
             </div>
             <span className="home-scope-chip">个人本地空间</span>
           </div>

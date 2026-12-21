@@ -28,6 +28,7 @@ describe("exam setup and preview", () => {
       }
       if (url.endsWith("/materials")) return { ok: true, json: async () => [{ id: "material-1", is_current: true, status: "completed", original_name: "lecture.pdf" }] } as Response;
       if (url.endsWith("/exams") && init?.method === "POST") return { ok: true, json: async () => job } as Response;
+      if (url.endsWith("/attempts/latest")) return { ok: true, json: async () => ({ id: "attempt-old", submitted_at: 123, timed_out: false }) } as Response;
       if (url.endsWith("/exam-jobs/job-1")) return { ok: true, json: async () => job } as Response;
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -36,6 +37,7 @@ describe("exam setup and preview", () => {
     render(<ExamSetup course={course} />);
     const button = await screen.findByRole("button", { name: "生成模拟卷" });
     expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(await screen.findByRole("button", { name: "查看逐题解析" })).toBeTruthy();
     fireEvent.click(button);
     expect(await screen.findByText("任务已排队")).toBeTruthy();
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith("/exams") && init?.method === "POST")).toBe(true));

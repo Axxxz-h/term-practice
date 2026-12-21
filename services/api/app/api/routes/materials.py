@@ -217,6 +217,20 @@ def retry_material(
         _raise_material_error(error)
 
 
+@router.post("/api/materials/{material_id}/reparse", response_model=MaterialOutput, status_code=202)
+def reparse_material(
+    material_id: str,
+    request: Request,
+    user: Annotated[UserPrincipal, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    service = _service(request, db)
+    try:
+        return _output(service, service.reparse(user.id, material_id))
+    except MaterialError as error:
+        _raise_material_error(error)
+
+
 @router.post("/api/materials/{material_id}/cancel", response_model=MaterialOutput)
 def cancel_material(
     material_id: str,

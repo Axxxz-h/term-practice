@@ -10,15 +10,17 @@ MODEL_PROCESSING_NOTICE_VERSION = "model-processing-v1"
 
 
 class Settings(BaseSettings):
-    app_name: str = "期末练场 API"
+    app_name: str = "期末练场"
     environment: str = "development"
-    web_origin: str = "http://localhost:3000"
-    database_url: str = "postgresql+psycopg://practice:local-change-me@localhost:5432/practice"
-    redis_url: str = "redis://localhost:6379/0"
-    object_store_endpoint: str = "http://localhost:9090"
-    object_store_bucket: str = "term-practice"
-    object_store_access_key: str = "local-access-key"
-    object_store_secret_key: str = "local-secret-key"
+    host: str = "127.0.0.1"
+    port: int = 3000
+    open_browser: bool = True
+    web_origin: str = "http://localhost:3000,http://127.0.0.1:3000"
+    data_dir: str = str(PROJECT_ROOT / "data")
+    # Explicit override for tests or advanced deployments. Empty means SQLite under DATA_DIR.
+    database_url: str = ""
+    background_jobs: bool = True
+    serve_static: bool = True
     material_max_file_bytes: int = 30 * 1024 * 1024
     course_max_material_count: int = 20
     course_max_material_bytes: int = 300 * 1024 * 1024
@@ -38,6 +40,20 @@ class Settings(BaseSettings):
     @property
     def web_origins(self) -> list[str]:
         return [origin.strip().rstrip("/") for origin in self.web_origin.split(",") if origin.strip()]
+
+    @property
+    def data_path(self) -> Path:
+        return Path(self.data_dir).expanduser().resolve()
+
+    @property
+    def resolved_database_url(self) -> str:
+        if self.database_url.strip():
+            return self.database_url.strip()
+        return f"sqlite+pysqlite:///{(self.data_path / 'practice.db').as_posix()}"
+
+    @property
+    def uploads_dir(self) -> Path:
+        return self.data_path / "uploads"
 
     def validate_for_startup(self) -> None:
         if self.model_timeout_seconds <= 0 or self.model_timeout_seconds > 120:

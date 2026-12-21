@@ -131,10 +131,11 @@ export function MaterialUpload({ courseId, onUploaded }: MaterialUploadProps) {
           <p className="section-kicker">ADD MATERIALS</p>
           <h3 id="material-upload-heading">导入课件</h3>
         </div>
-        <span className="upload-badge" aria-hidden="true">PDF · PPTX · DOCX</span>
+        <span className="upload-badge" aria-hidden="true">PDF · PPTX · DOCX · 图片</span>
       </header>
       <p className="upload-description">
-        可一次选择多份文件。同一门课同时保留最多 {maxCount} 份当前课件（同名重传会生成新版本并替换当前版），单份不超过 {maxFileMiB} MiB，全部版本合计不超过 {maxTotalMiB} MiB。
+        可一次选择多份文件。支持 PDF、PPTX、DOCX 以及 PNG、JPG、WebP 图片；图片、扫描页与课件内嵌图会在本机自动 OCR。
+        同一门课同时保留最多 {maxCount} 份当前课件（同名重传会生成新版本并替换当前版），单份不超过 {maxFileMiB} MiB，全部版本合计不超过 {maxTotalMiB} MiB。
       </p>
       {policy?.external_model_processing && (
         <div className="upload-note">
@@ -169,13 +170,13 @@ export function MaterialUpload({ courseId, onUploaded }: MaterialUploadProps) {
       >
         <span className="file-picker-icon" aria-hidden="true">＋</span>
         <span className="file-picker-copy">
-          <strong>{busy ? "正在上传…" : "选择文件，或把课件拖到这里"}</strong>
-          <span>支持一次上传多份课件，解析完成后可在下方逐份核对原文。</span>
+          <strong>{busy ? "正在上传…" : "选择文件，或把课件、截图拖到这里"}</strong>
+          <span>支持一次上传多份课件或图片，解析完成后可在下方逐份核对原文与 OCR 结果。</span>
         </span>
         <input
           aria-label="选择课件文件"
           type="file"
-          accept=".pdf,.pptx,.docx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept=".pdf,.pptx,.docx,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp"
           multiple
           disabled={disabled}
           onChange={upload}

@@ -200,6 +200,68 @@ def test_retry_requeues_only_failed_work_and_cancel_is_terminal(app, client) -> 
     assert client.post(f"/api/materials/{material_id}/retry").status_code == 409
 
 
+def test_reparse_replaces_chunks_with_current_parser_output(app, client, monkeypatch) -> None:
+    app.state.object_store = FakeObjectStore()
+    app.state.material_queue = FakeTaskQueue()
+    local_user(app)
+    course_id = _create_course(client)
+    material_id = _upload(client, course_id).json()["id"]
+
+    assert client.post(f"/api/materials/{material_id}/reparse").status_code == 409
+
+    version = {"value": "old parser output"}
+    monkeypatch.setitem(
+        PARSERS,
+        "pdf",
+        lambda _content: [ParsedSourceUnit("page:1", version["value"], {"page": 1}, "parsed")],
+    )
+    assert run_material_job(app.state.session_factory, app.state.object_store, material_id)
+
+    version["value"] = "OCR upgraded output"
+    reparsed = client.post(f"/api/materials/{material_id}/reparse")
+    assert reparsed.status_code == 202
+    assert reparsed.json()["status"] == "queued"
+    assert reparsed.json()["coverage"]["total_units"] == 0
+    assert app.state.material_queue.material_ids == [material_id, material_id]
+
+    assert run_material_job(app.state.session_factory, app.state.object_store, material_id)
+    detail = client.get(f"/api/materials/{material_id}").json()
+    assert detail["status"] == "completed"
+    assert [chunk["text"] for chunk in detail["source_chunks"]] == ["OCR upgraded output"]
+
+
+def test_upload_accepts_standalone_png_and_ocrs_it(app, client) -> None:
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    app.state.object_store = FakeObjectStore()
+    app.state.material_queue = FakeTaskQueue()
+    local_user(app)
+    course_id = _create_course(client)
+
+    image = Image.new("RGB", (1200, 260), "white")
+    ImageDraw.Draw(image).text(
+        (50, 90),
+        "Screenshot note: BFS visits level by level",
+        fill="black",
+        font=ImageFont.load_default(size=44),
+    )
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+
+    uploaded = _upload(client, course_id, "lecture-screenshot.png", buffer.getvalue())
+    assert uploaded.status_code == 202
+    material = uploaded.json()
+    assert material["format"] == "image"
+
+    assert run_material_job(app.state.session_factory, app.state.object_store, material["id"])
+    detail = client.get(f"/api/materials/{material['id']}").json()
+    assert detail["status"] == "completed"
+    assert "BFS visits level by level" in detail["source_chunks"][0]["text"]
+    assert detail["source_chunks"][0]["location"]["image"] is True
+
+
 def test_course_total_size_quota_is_checked_before_object_storage(app, client) -> None:
     app.state.object_store = FakeObjectStore()
     app.state.material_queue = FakeTaskQueue()

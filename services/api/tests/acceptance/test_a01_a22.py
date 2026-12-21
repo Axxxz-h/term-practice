@@ -83,7 +83,7 @@ from tests.unit.test_parser_locations import (
     test_pdf_reports_page_locations_and_image_or_empty_gaps as _a01_mixed_pdf,
 )
 from tests.unit.test_parser_locations import (
-    test_pptx_preserves_slide_title_and_flags_unreadable_picture as _a02_pptx,
+    test_pptx_preserves_slide_title_and_ignores_decoration_icon as _a02_pptx,
 )
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]

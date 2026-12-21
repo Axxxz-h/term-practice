@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.domain.attempt import Attempt, AttemptResult
 from app.domain.course import Course
 from app.domain.exam import Exam as ExamRecord
+from app.domain.material import Material
 from app.domain.question import QuestionRecord
 from app.domain.review_item import AttemptScore, QuestionReport, ReviewItem
 from app.repos.attempt_repo import AttemptRepository
@@ -54,6 +55,12 @@ class ReviewService:
                 select(QuestionRecord).where(QuestionRecord.exam_id == attempt.exam_id)
             )
         }
+        answers_by_question = {
+            str(item["question_id"]): item.get("answer")
+            for item in (result.answers or [])
+            if isinstance(item, dict) and item.get("question_id")
+        }
+        material_names = self._material_names(question_by_id.values())
         return {
             "attempt": {
                 "id": attempt.id,
@@ -70,7 +77,12 @@ class ReviewService:
             "total_awarded": _sum(score.points_awarded for score in counted),
             "total_max": _sum(score.max_points for score in counted),
             "scores": [
-                self._score_snapshot(score, question_by_id.get(score.question_id))
+                self._score_snapshot(
+                    score,
+                    question_by_id.get(score.question_id),
+                    answers_by_question.get(score.question_id),
+                    material_names,
+                )
                 for score in scores
             ],
             "review_items": [self._review_snapshot(item) for item in review_items],
@@ -340,13 +352,48 @@ class ReviewService:
             raise ReviewError(404, "题目不属于当前试卷。")
         return question
 
+    def _material_names(self, questions) -> dict[str, str]:
+        material_ids = {
+            str(item.get("material_id"))
+            for question in questions
+            for item in (question.evidence or [])
+            if isinstance(item, dict) and item.get("material_id")
+        }
+        if not material_ids:
+            return {}
+        return {
+            material.id: material.original_name
+            for material in self.db.scalars(select(Material).where(Material.id.in_(material_ids)))
+        }
+
     @staticmethod
-    def _score_snapshot(score: AttemptScore, question: QuestionRecord | None = None) -> dict:
+    def _score_snapshot(
+        score: AttemptScore,
+        question: QuestionRecord | None = None,
+        user_answer: object = None,
+        material_names: dict[str, str] | None = None,
+    ) -> dict:
+        evidence = []
+        for item in (question.evidence or []) if question is not None else []:
+            if not isinstance(item, dict):
+                continue
+            entry = dict(item)
+            material_id = entry.get("material_id")
+            if material_id and material_names:
+                entry["material_name"] = material_names.get(str(material_id), "")
+            evidence.append(entry)
         return {
             "id": score.id,
             "question_id": score.question_id,
             "number": question.number if question is not None else None,
             "type_name": question.type_name if question is not None else "",
+            "control": question.control if question is not None else "",
+            "text": question.text if question is not None else "",
+            "options": list(question.options or []) if question is not None else [],
+            "reference_answer": question.answer if question is not None else None,
+            "explanation": question.explanation if question is not None else "",
+            "evidence": evidence,
+            "user_answer": user_answer,
             "points_awarded": score.points_awarded,
             "max_points": score.max_points,
             "status": score.status,

@@ -82,6 +82,30 @@ class AttemptService:
         )
         return self.snapshot(attempt) if attempt is not None else None
 
+    def latest_submitted(self, user_id: str, course_id: str) -> dict | None:
+        course = self.db.scalar(
+            select(Course).where(
+                Course.id == course_id,
+                Course.user_id == user_id,
+                Course.deleted_at.is_(None),
+            )
+        )
+        if course is None:
+            raise AttemptError(404, "课程不存在。")
+        attempt = self.db.scalar(
+            select(Attempt)
+            .join(Exam, Exam.id == Attempt.exam_id)
+            .where(
+                Attempt.course_id == course_id,
+                Attempt.user_id == user_id,
+                Attempt.status == "submitted",
+                Exam.status == "published",
+            )
+            .order_by(Attempt.submitted_at.desc(), Attempt.id.desc())
+            .limit(1)
+        )
+        return self.snapshot(attempt) if attempt is not None else None
+
     def save_answer(self, user_id: str, attempt_id: str, question_id: str, answer: object) -> dict:
         attempt = self._owned_attempt(user_id, attempt_id, lock=True)
         self._ensure_open(attempt)

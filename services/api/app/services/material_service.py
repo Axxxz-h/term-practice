@@ -1,11 +1,11 @@
 import hashlib
 import logging
+import mimetypes
 import unicodedata
 from pathlib import PurePosixPath
 from time import time
 from uuid import uuid4
 
-from redis.exceptions import RedisError
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -15,7 +15,15 @@ from app.domain.material import Material, MaterialParseJob
 from app.domain.source_chunk import SourceChunk
 
 logger = logging.getLogger(__name__)
-SUPPORTED_FORMATS = {".pdf": "pdf", ".pptx": "pptx", ".docx": "docx"}
+SUPPORTED_FORMATS = {
+    ".pdf": "pdf",
+    ".pptx": "pptx",
+    ".docx": "docx",
+    ".png": "image",
+    ".jpg": "image",
+    ".jpeg": "image",
+    ".webp": "image",
+}
 CONTENT_TYPES = {
     "pdf": "application/pdf",
     "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -45,7 +53,10 @@ class MaterialService:
         extension = PurePosixPath(name).suffix.casefold()
         file_format = SUPPORTED_FORMATS.get(extension)
         if file_format is None:
-            raise MaterialError(422, "仅支持 PDF、PPTX 和 DOCX 文件；请先转换旧版 PPT 或 DOC。")
+            raise MaterialError(
+                422,
+                "仅支持 PDF、PPTX、DOCX、PNG、JPG、WebP 文件；请先转换旧版 PPT 或 DOC。",
+            )
         return name, normalized, file_format
 
     def require_course(self, user_id: str, course_id: str) -> Course:
@@ -106,6 +117,7 @@ class MaterialService:
                 Material.normalized_name == normalized_name,
             )
         ) or 0
+        content_type = CONTENT_TYPES.get(file_format) or mimetypes.guess_type(name)[0] or "application/octet-stream"
         material_id = str(uuid4())
         object_key = f"users/{user_id}/courses/{course_id}/materials/{material_id}/source.{file_format}"
         now = int(time())
@@ -116,7 +128,7 @@ class MaterialService:
             original_name=name,
             normalized_name=normalized_name,
             format=file_format,
-            content_type=CONTENT_TYPES[file_format],
+            content_type=content_type,
             size_bytes=size,
             sha256=hashlib.sha256(content).hexdigest(),
             object_key=object_key,
@@ -140,7 +152,7 @@ class MaterialService:
         stored = False
         try:
             try:
-                self.object_store.put_object(object_key, content, CONTENT_TYPES[file_format])
+                self.object_store.put_object(object_key, content, content_type)
                 stored = True
             except Exception as error:
                 raise MaterialError(503, "材料存储服务暂不可用，请稍后重试。") from error
@@ -159,8 +171,8 @@ class MaterialService:
 
         try:
             self.material_queue.enqueue(material_id)
-        except RedisError:
-            # The database remains authoritative; the worker reconciles queued jobs.
+        except Exception:  # noqa: BLE001 - database remains authoritative; worker reconciles
+            # The database remains authoritative; startup reconciliation re-enqueues queued jobs.
             logger.warning("Material parse dispatch is pending reconciliation", extra={"material_id": material_id})
         return material
 
@@ -340,8 +352,44 @@ class MaterialService:
         try:
             self.material_queue.clear_dispatch(material_id)
             self.material_queue.enqueue(material_id)
-        except RedisError:
+        except Exception:  # noqa: BLE001 - database remains authoritative; worker reconciles
             logger.warning("Material retry dispatch is pending reconciliation", extra={"material_id": material_id})
+        return material
+
+    def reparse(self, user_id: str, material_id: str) -> Material:
+        """Re-run parsing from scratch with the current parser (e.g. after OCR upgrades)."""
+        material = self.get_owned(user_id, material_id)
+        if material is None:
+            raise MaterialError(404, "材料不存在。")
+        job = self.db.scalar(
+            select(MaterialParseJob).where(MaterialParseJob.material_id == material_id).with_for_update()
+        )
+        if job is None:
+            raise MaterialError(404, "解析任务不存在。")
+        if job.status in {"queued", "processing"}:
+            raise MaterialError(409, "材料正在解析中，请等待当前解析结束后再重新解析。")
+        now = int(time())
+        self.db.execute(delete(SourceChunk).where(SourceChunk.material_id == material_id))
+        material.total_units = 0
+        material.parsed_units = 0
+        material.needs_confirmation_units = 0
+        material.failed_units = 0
+        material.status = "queued"
+        material.updated_at = now
+        job.status = "queued"
+        job.attempts = 0
+        job.last_error = None
+        job.canceled_at = None
+        job.updated_at = now
+        self.db.commit()
+        try:
+            self.material_queue.clear_dispatch(material_id)
+            self.material_queue.enqueue(material_id)
+        except Exception:  # noqa: BLE001 - database remains authoritative; worker reconciles
+            logger.warning(
+                "Material reparse dispatch is pending reconciliation",
+                extra={"material_id": material_id},
+            )
         return material
 
     def cancel(self, user_id: str, material_id: str) -> Material:
@@ -408,6 +456,6 @@ class MaterialService:
         self.db.commit()
         try:
             self.material_queue.clear_dispatch(material_id_value)
-        except RedisError:
+        except Exception:  # noqa: BLE001 - stale in-memory dispatch hint is harmless
             logger.warning("Removed material has a stale queue dispatch key", extra={"material_id": material_id_value})
         return previous.version if previous is not None else None

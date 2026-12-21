@@ -10,9 +10,9 @@ const errorLabels: Record<string, string> = {
   empty_source: "此位置没有可提取文字",
   invalid_file: "文件无法读取",
   parse_timeout: "解析超时，可从未完成位置重试",
-  unreadable_chart: "图表内容需要人工核对",
+  unreadable_chart: "图表内容未能自动提取，请人工核对",
   unreadable_formula: "公式内容需要人工核对",
-  unreadable_image: "图片或扫描内容需要人工核对",
+  unreadable_image: "图片或扫描内容未能可靠识别，请人工核对",
   unit_parse_failed: "此位置解析失败，可重试或手动补充",
 };
 
@@ -24,6 +24,7 @@ interface SourcePreviewProps {
 
 function locationLabel(chunk: SourceChunk): string {
   const location = chunk.location;
+  if (location.image === true) return "图片内容";
   if (typeof location.page === "number") {
     return `第 ${location.page} 页${typeof location.char_start === "number" ? `，字符 ${location.char_start}–${location.char_end}` : ""}`;
   }
@@ -35,6 +36,21 @@ function locationLabel(chunk: SourceChunk): string {
   if (typeof location.paragraph === "number") return `${section}，第 ${location.paragraph} 段`;
   if (typeof location.table === "number") return `${section}，表格 ${location.table} 第 ${location.row} 行第 ${location.cell} 格`;
   return section;
+}
+
+export function ocrBadgeLabel(chunk: SourceChunk): string | null {
+  const ocr = chunk.location.ocr;
+  if (!ocr || typeof ocr !== "object") return null;
+  const images = typeof ocr.images === "number" ? ocr.images : 0;
+  const recognized = typeof ocr.recognized_images === "number" ? ocr.recognized_images : 0;
+  const score = typeof ocr.avg_score === "number" ? Math.round(ocr.avg_score * 100) : null;
+  const mode = ocr.full_page ? "整页 OCR" : "本机 OCR";
+  const parts = [mode];
+  if (recognized > 0) {
+    parts.push(images > 1 ? `识别 ${recognized}/${images} 张图` : "已识别图片");
+  }
+  if (score !== null && recognized > 0) parts.push(`置信度 ${score}%`);
+  return parts.join(" · ");
 }
 
 export function looksGarbledFormula(text: string): boolean {
@@ -59,7 +75,7 @@ export function SourcePreview({ materialId, chunks, onSaved }: SourcePreviewProp
         <div role="status" className="parse-quality-summary">
           <strong>解析质量提示</strong>
           <p>
-            当前有 {attention.length} 个片段需要核对，公式、图表或扫描件可能在提取时出现乱码或缺失。
+            当前有 {attention.length} 个片段需要核对。图片与扫描页已自动尝试本机 OCR，但低置信度内容、复杂公式或图表仍可能缺失或乱码。
             请对照原课件检查下方标出的片段，必要时填写补充文字并勾选确认。
           </p>
         </div>
@@ -129,11 +145,13 @@ function SourceChunkCard({
 
   const needsAttention = chunk.status === "needs_confirmation" || chunk.status === "failed";
   const garbled = looksGarbledFormula(chunk.text);
+  const ocrLabel = ocrBadgeLabel(chunk);
   const className = [needsAttention ? "chunk-attention" : "", garbled ? "chunk-garbled" : ""].filter(Boolean).join(" ");
   return (
     <li>
       <article className={className || undefined}>
         <h4>{locationLabel(chunk)}</h4>
+        {ocrLabel && <span className="chunk-ocr-badge">{ocrLabel}</span>}
         {garbled && <span className="chunk-quality-badge">疑似公式/乱码，请对照原课件核对</span>}
         {chunk.text ? <p style={{ whiteSpace: "pre-wrap" }}>{chunk.text}</p> : <p>没有可提取的文字。</p>}
         {chunk.user_transcription && chunk.user_transcription !== chunk.text && (

@@ -282,3 +282,61 @@ def test_exam_builder_skips_confirmed_focus_point_made_only_of_boilerplate() -> 
     )
 
     assert [item["id"] for item in candidates] == ["content"]
+
+
+def test_default_exam_candidates_skip_cover_metadata_and_learning_objectives() -> None:
+    cover = EvidenceChunk(
+        str(uuid4()),
+        "course-1",
+        "material-1",
+        1,
+        "page:1",
+        {"page": 1},
+        "算法分析与设计\n主讲教师：王婧\nteacher@example.edu",
+    )
+    objectives = EvidenceChunk(
+        str(uuid4()),
+        "course-1",
+        "material-1",
+        1,
+        "page:6",
+        {"page": 6},
+        "学习要点:\n• 理解算法的概念。\n• 掌握用C++语言描述算法的方法。",
+    )
+    definition = EvidenceChunk(
+        str(uuid4()),
+        "course-1",
+        "material-1",
+        1,
+        "page:7",
+        {"page": 7},
+        "抽象数据类型是算法的一个数据模型连同定义在该模型上并作为算法构件的一组运算。",
+    )
+    points = {
+        "cover": {
+            "id": "cover",
+            "title": "算法分析与设计",
+            "explanation": "算法分析与设计",
+            "evidence_ids": [cover.id],
+        },
+        "objective": {
+            "id": "objective",
+            "title": "掌握用C++语言描述算法的方法。",
+            "explanation": "掌握用C++语言描述算法的方法。",
+            "evidence_ids": [objectives.id],
+        },
+        "definition": {
+            "id": "definition",
+            "title": "抽象数据类型",
+            "explanation": "抽象数据类型是算法的一个数据模型。",
+            "evidence_ids": [definition.id],
+        },
+    }
+
+    candidates = _focus_candidates(
+        {"type_name": "单项选择"},
+        points,
+        {cover.id: cover, objectives.id: objectives, definition.id: definition},
+    )
+
+    assert [item["id"] for item in candidates] == ["definition"]

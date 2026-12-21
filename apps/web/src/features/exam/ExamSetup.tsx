@@ -25,6 +25,12 @@ interface FocusSnapshot {
 
 interface MaterialSnapshot { id: string; is_current: boolean; status: string; original_name: string }
 
+interface LatestAttempt {
+  id: string;
+  submitted_at: number | null;
+  timed_out: boolean;
+}
+
 async function jsonOrThrow<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { detail?: string };
@@ -39,6 +45,7 @@ export function ExamSetup({ course }: { course: Course }) {
   const [materials, setMaterials] = useState<MaterialSnapshot[]>([]);
   const [job, setJob] = useState<ExamBuildJob | null>(null);
   const [exam, setExam] = useState<ExamSnapshot | null>(null);
+  const [latestAttempt, setLatestAttempt] = useState<LatestAttempt | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -90,6 +97,9 @@ export function ExamSetup({ course }: { course: Course }) {
           .then((response) => (response.ok ? response.json() : null))
           .catch(() => null)
         : Promise.resolve(null);
+      const latestAttemptRequest = fetch(`${apiBase}/api/courses/${course.id}/attempts/latest`, { credentials: "include", cache: "no-store" })
+        .then((response) => (response.ok ? response.json() : null))
+        .catch(() => null);
       const responses = await Promise.all([
         fetch(`${apiBase}/api/courses/${course.id}/blueprints/latest`, { credentials: "include", cache: "no-store" }),
         fetch(`${apiBase}/api/courses/${course.id}/focus/latest`, { credentials: "include", cache: "no-store" }),
@@ -103,10 +113,12 @@ export function ExamSetup({ course }: { course: Course }) {
       setBlueprint(nextBlueprint);
       setFocus(nextFocus);
       setMaterials(nextMaterials);
-      const [latestExam, restoredJob] = await Promise.all([
+      const [latestExam, restoredJob, latestSubmitted] = await Promise.all([
         latestRequest as Promise<ExamSnapshot | null>,
         restoredJobRequest as Promise<ExamBuildJob | null>,
+        latestAttemptRequest as Promise<LatestAttempt | null>,
       ]);
+      setLatestAttempt(latestSubmitted?.id ? latestSubmitted : null);
       if (latestExam) setExam(latestExam);
       if (restoredJob && (restoredJob.status === "queued" || restoredJob.status === "active")) {
         setJob(restoredJob);
@@ -206,6 +218,7 @@ export function ExamSetup({ course }: { course: Course }) {
           setAttemptId(null);
           setJob(null);
           setMessage(reason ?? "");
+          void load();
         }}
       />
     );
@@ -316,6 +329,16 @@ export function ExamSetup({ course }: { course: Course }) {
       {job?.status === "failed" && exam && (
         <p role="status" className="exam-keep-note">本次没有生成新卷，已保留最近一份模拟卷，可以直接在下方开始作答。</p>
       )}
+      {latestAttempt && <section className="latest-attempt panel" aria-labelledby="latest-attempt-heading">
+        <div>
+          <p className="section-kicker">LAST ATTEMPT</p>
+          <h4 id="latest-attempt-heading">最近一次交卷回顾</h4>
+          <p>
+            {latestAttempt.timed_out ? "到时自动交卷" : "已交卷"} · 可随时重看逐题答案对照、详细解析与原文依据。
+          </p>
+        </div>
+        <button type="button" className="btn-ghost" onClick={() => setAttemptId(latestAttempt.id)}>查看逐题解析</button>
+      </section>}
       {exam && <ExamPreview exam={exam} onStart={() => void startAttempt()} />}
     </section>
   );

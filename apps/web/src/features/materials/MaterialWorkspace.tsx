@@ -24,7 +24,8 @@ function formatBytes(bytes: number | undefined | null) {
 }
 
 function fileFormat(material: { format?: string | null; original_name: string }) {
-  const explicit = material.format?.trim();
+  const explicit = material.format?.trim().toLowerCase();
+  if (explicit === "image") return "图片";
   if (explicit) return explicit.toUpperCase();
   const extension = material.original_name.includes(".")
     ? material.original_name.split(".").pop()
@@ -209,7 +210,7 @@ export function MaterialWorkspace({ course }: { course: Course }) {
           <p className="section-kicker">STEP 01 · SOURCE MATERIALS</p>
           <h3 id="materials-heading">{course.name} · 课程材料</h3>
         </div>
-        <p className="tab-lead">可以同时导入同一门课的多份 PPT、PDF、Word。后续重点与模拟题只会引用这里确认过的材料内容，并标明各自出处。</p>
+        <p className="tab-lead">可以同时导入同一门课的多份 PPT、PDF、Word 或图片截图。图片与扫描内容会在本机自动 OCR；后续重点与模拟题只会引用这里确认过的材料内容，并标明各自出处。</p>
       </header>
       {message && <p role="alert" className="inline-error">{message}</p>}
       <div className="materials-layout">
@@ -236,7 +237,7 @@ export function MaterialWorkspace({ course }: { course: Course }) {
             ) : materials.length === 0 ? (
               <div className="empty-state course-empty">
                 <strong>还没有导入课件</strong>
-                <p>先上传这一门课的 PPT、PDF 或 Word，支持多份一起使用。</p>
+                <p>先上传这一门课的 PPT、PDF、Word 或 PNG/JPG/WebP 图片，支持多份一起使用。</p>
               </div>
             ) : (
               <ul aria-label="课程材料" className="material-cards">

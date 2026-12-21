@@ -14,7 +14,7 @@ describe("home health status", () => {
         ),
       ),
     );
-    render(await Home());
-    expect(screen.getByText("API 已连接")).toBeTruthy();
+    render(Home());
+    expect(await screen.findByText("API 已连接")).toBeTruthy();
   });
 });

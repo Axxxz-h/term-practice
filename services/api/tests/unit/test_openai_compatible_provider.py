@@ -11,7 +11,10 @@ from app.services.model_provider import (
     UnavailableModelProvider,
 )
 from app.services.model_provider_factory import create_model_provider
-from app.services.openai_compatible_provider import OpenAICompatibleModelProvider
+from app.services.openai_compatible_provider import (
+    OpenAICompatibleModelProvider,
+    _align_choice_answer,
+)
 
 
 def _evidence() -> EvidenceChunk:
@@ -286,6 +289,25 @@ def test_provider_surfaces_safe_domain_feedback_for_retry():
             provider.generate_json({}, [_evidence()], {"control": "long_text"})
     finally:
         provider.close()
+
+
+def test_choice_answer_text_is_aligned_with_exact_option_strings():
+    payload = {
+        "control": "multi_select",
+        "options": [
+            "算法具有有穷性",
+            "算法具有确定性",
+            "算法具有可行性",
+            "算法不需要输入",
+        ],
+        "answer": ["算法具有有穷性。", "算法具有可行性！"],
+    }
+    _align_choice_answer(payload)
+    assert payload["answer"] == ["算法具有有穷性", "算法具有可行性"]
+
+    payload["answer"] = ["算法具有有穷性", "材料中没有的选项"]
+    _align_choice_answer(payload)
+    assert payload["answer"] == ["算法具有有穷性"]
 
 
 def test_provider_rejects_truncated_or_invalid_json():

@@ -43,7 +43,9 @@ def test_pdf_reports_page_locations_and_image_or_empty_gaps() -> None:
     }
     assert units[0].status == "parsed"
     assert units[1].status == "needs_confirmation"
-    assert ParserErrorCode.UNREADABLE_IMAGE.value in units[1].error_codes
+    # An 8x8 decorative icon is ignored instead of becoming an unreadable-image gap.
+    assert ParserErrorCode.EMPTY_PAGE.value in units[1].error_codes
+    assert ParserErrorCode.UNREADABLE_IMAGE.value not in units[1].error_codes
     assert units[2].status == "needs_confirmation"
     assert ParserErrorCode.EMPTY_PAGE.value in units[2].error_codes
 
@@ -55,7 +57,7 @@ def test_pdf_malformed_input_is_an_explicit_failed_unit() -> None:
     assert ParserErrorCode.INVALID_FILE.value in unit.error_codes
 
 
-def test_pptx_preserves_slide_title_and_flags_unreadable_picture() -> None:
+def test_pptx_preserves_slide_title_and_ignores_decoration_icon() -> None:
     presentation = Presentation()
     slide = presentation.slides.add_slide(presentation.slide_layouts[1])
     slide.shapes.title.text = "Vectors"
@@ -68,8 +70,8 @@ def test_pptx_preserves_slide_title_and_flags_unreadable_picture() -> None:
 
     assert units[0].text.startswith("Vectors\nA vector has magnitude")
     assert units[0].location == {"slide": 1, "title": "Vectors"}
-    assert units[0].status == "needs_confirmation"
-    assert ParserErrorCode.UNREADABLE_IMAGE.value in units[0].error_codes
+    assert units[0].status == "parsed"
+    assert units[0].error_codes == ()
 
 
 def test_pptx_malformed_input_is_an_explicit_failed_unit() -> None:

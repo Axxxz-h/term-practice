@@ -119,12 +119,46 @@ def test_wrong_objective_answer_creates_score_and_review_item(client, app):
     )
     result = client.get(f"/api/attempts/{attempt['id']}/result")
     assert result.status_code == 200
-    assert result.json()["scores"][0]["points_awarded"] == "0"
-    assert result.json()["review_items"][0]["review_reason"] == "objective_wrong"
-    assert result.json()["result"]["answers"][0]["answer"] == "B"
-    assert result.json()["scores"][0]["source_evidence_ids"] == [
+    payload = result.json()
+    score = payload["scores"][0]
+    assert score["points_awarded"] == "0"
+    assert payload["review_items"][0]["review_reason"] == "objective_wrong"
+    assert payload["result"]["answers"][0]["answer"] == "B"
+    assert score["source_evidence_ids"] == [
         {"source_chunk_id": "source-1", "location": {"page": 1}}
     ]
+    assert score["text"] == "请作答"
+    assert score["control"] == "single_choice"
+    assert score["options"] == ["A", "B"]
+    assert score["reference_answer"] == "A"
+    assert score["explanation"] == "解析"
+    assert score["user_answer"] == "B"
+    assert score["evidence"] == [{"source_chunk_id": "source-1", "location": {"page": 1}}]
+    latest = client.get(f"/api/courses/{course_id}/attempts/latest")
+    assert latest.status_code == 200
+    assert latest.json()["id"] == attempt["id"]
+
+
+def test_exam_and_attempt_do_not_leak_explanation_or_answers_before_submission(client, app):
+    user_id = local_user(app)
+    course_id, exam_id, _question_id = _fixture(
+        app, user_id, control="single_choice", answer="A", options=["A", "B"]
+    )
+    exam = client.get(f"/api/courses/{course_id}/exams/{exam_id}").json()
+    exam_question = exam["questions"][0]
+    assert "explanation" not in exam_question
+    assert "answer" not in exam_question
+    assert "reference_answer" not in exam_question
+
+    attempt = client.post(f"/api/courses/{course_id}/exams/{exam_id}/attempts").json()
+    assert client.get(f"/api/courses/{course_id}/attempts/latest").json() is None
+    detail = client.get(f"/api/attempts/{attempt['id']}").json()
+    attempt_question = detail["questions"][0]
+    assert "explanation" not in attempt_question
+    assert "answer" not in attempt_question
+    assert "reference_answer" not in attempt_question
+    blocked = client.get(f"/api/attempts/{attempt['id']}/result")
+    assert blocked.status_code == 409
 
 
 def test_subjective_provider_unavailable_needs_self_check_before_review_item(client, app):
