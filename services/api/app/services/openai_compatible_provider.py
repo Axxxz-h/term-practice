@@ -98,6 +98,27 @@ class OpenAICompatibleModelProvider:
             **client_options,
         )
 
+    def check_connection(self) -> dict:
+        """Explicit, metadata-only check. Do not send prompts or include response bodies."""
+        try:
+            response = self._client.get(f"{self.base_url}/models", timeout=10)
+            if response.status_code in (401, 403):
+                return {"available": False, "message": "认证失败，请检查密钥与模型权限。"}
+            if response.status_code in (404, 405):
+                return {"available": False, "message": "服务未提供模型列表，请核对地址或模型名称。"}
+            response.raise_for_status()
+            models = response.json()
+            entries = models.get("data") if isinstance(models, dict) else None
+            if isinstance(entries, list):
+                found = any(isinstance(m, dict) and m.get("id") == self.model for m in entries)
+                return {
+                    "available": found,
+                    "message": "已连接，模型列表中包含所选模型。" if found else "已连接，但列表中未找到所选模型。",
+                }
+        except (ValueError, httpx.HTTPError):
+            pass
+        return {"available": False, "message": "未能读取模型列表，请检查网络和服务地址。"}
+
     def _wait_for_pacing(self) -> None:
         if self._last_request_at is None or self._min_request_interval <= 0:
             return

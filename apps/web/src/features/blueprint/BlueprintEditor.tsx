@@ -184,10 +184,27 @@ function safeScore(row: BlueprintRow): number {
 }
 
 export function BlueprintEditor({ course }: { course: Course }) {
+  const [examScope, setExamScope] = useState("");
+  const [chapters, setChapters] = useState<number[]>([]);
+  useEffect(() => {
+    setChapters([]);
+    if (!examScope.trim()) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const reply = await fetch(apiBase + "/api/scope?scope=" + encodeURIComponent(examScope),
+          { signal: controller.signal });
+        if (reply.ok) {
+          const data = await reply.json();
+          if (!controller.signal.aborted) setChapters(data.chapters ?? []);
+        }
+      } catch { /* Range preview is optional while offline. */ }
+    }, 260);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [examScope]);
   const [rows, setRows] = useState<BlueprintRow[]>(defaultRows);
   const [targetScore, setTargetScore] = useState("100");
   const [durationMinutes, setDurationMinutes] = useState(90);
-  const [examScope, setExamScope] = useState("");
   const [timerEnabled, setTimerEnabled] = useState(false);
   const [version, setVersion] = useState<number | null>(null);
   const [savedStatus, setSavedStatus] = useState<"draft" | "validated" | null>(null);
@@ -308,7 +325,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
       <header className="tab-head">
         <div>
           <p className="section-kicker">STEP 02 · EXAM BLUEPRINT</p>
-          <h3 id="blueprint-heading">{course.name} · 考试蓝图</h3>
+          <h3 id="blueprint-heading"><span className="course-prefix">{course.name} · </span>考试蓝图</h3>
         </div>
         <p className="tab-lead">配置题型、题数和分值。系统会核对总分，并按每行设置分配难度题数。</p>
       </header>
@@ -349,7 +366,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
             <label>
               考试范围（可选）
               <textarea
-                aria-label="考试范围"
+                aria-label="考试范围" placeholder="例如，第1至第4章、 第6章"
                 value={examScope}
                 onChange={(event) => {
                   changed();
@@ -357,6 +374,7 @@ export function BlueprintEditor({ course }: { course: Course }) {
                 }}
               />
             </label>
+            {chapters.length > 0 && <p role="status">识别到的章节 · {chapters.join("、")}</p>}
             <p>考试范围只用于筛选和排序，不作为重点、题目或答案的内容来源；材料未覆盖时需补充材料。</p>
             <label>
               <input

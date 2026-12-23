@@ -28,6 +28,52 @@ class ReviewService:
         self.attempts = AttemptRepository(db)
         self.rubric = RubricFeedbackService()
 
+    def _deck(self, user_id: str, course_id: str):
+        return (
+            select(ReviewItem, QuestionRecord)
+            .join(Attempt, ReviewItem.attempt_id == Attempt.id)
+            .join(Course, Course.id == Attempt.course_id)
+            .join(QuestionRecord, QuestionRecord.id == ReviewItem.question_id)
+            .join(AttemptScore, (AttemptScore.attempt_id == Attempt.id)
+                  & (AttemptScore.question_id == ReviewItem.question_id))
+            .where(
+                Course.user_id == user_id, Course.id == course_id, Course.deleted_at.is_(None),
+                Attempt.user_id == user_id, Attempt.status == "submitted",
+                QuestionRecord.exam_id == Attempt.exam_id, AttemptScore.excluded.is_(False),
+            )
+            .order_by(ReviewItem.created_at.desc(), ReviewItem.id)
+        )
+
+    def course_review(self, user_id: str, course_id: str) -> list[dict]:
+        rows = self.db.execute(self._deck(user_id, course_id)).all()
+        names = self._material_names(question for _, question in rows)
+        cards = {}
+        for item, question in rows:
+            if question.id not in cards:
+                cards[question.id] = {
+                    "id": question.id, "text": question.text, "options": question.options,
+                    "control": question.control, "reference_answer": question.answer,
+                    "explanation": question.explanation, "mastered": True,
+                    "sources": list(dict.fromkeys(
+                        names[e["material_id"]] for e in question.evidence or []
+                        if isinstance(e, dict) and e.get("material_id") in names
+                    )),
+                }
+            if item.status == "active":
+                cards[question.id]["mastered"] = False
+        return list(cards.values())
+
+    def mark_review(self, user_id: str, course_id: str, question_id: str, mastered: bool):
+        items = list(self.db.scalars(
+            self._deck(user_id, course_id).where(ReviewItem.question_id == question_id)
+        ))
+        if not items:
+            raise ReviewError(404, "未找到该复习题。")
+        for item in items:
+            item.status = "mastered" if mastered else "active"
+        self.db.commit()
+        return {"mastered": mastered}
+
     def result(self, user_id: str, attempt_id: str) -> dict:
         attempt = self._owned_attempt(user_id, attempt_id)
         result = self.db.scalar(select(AttemptResult).where(AttemptResult.attempt_id == attempt.id))
@@ -105,6 +151,8 @@ class ReviewService:
             )
         )
         if existing is not None:
+            existing.status = "active"
+            self.db.commit()
             return self._review_snapshot(existing)
         item = ReviewItem(
             id=str(uuid4()),
@@ -175,6 +223,8 @@ class ReviewService:
             )
         elif all(checks) and existing is not None:
             self.db.delete(existing)
+        elif existing is not None:
+            existing.status = "active"
         self.db.commit()
         return {
             "question_id": question.id,

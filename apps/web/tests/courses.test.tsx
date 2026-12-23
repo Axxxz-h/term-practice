@@ -89,3 +89,12 @@ describe("course workspace controls", () => {
     expect(screen.queryByText("线性代数")).toBeNull();
   });
 });
+
+it("answers a sample offline and advances to a new question", async () => {
+  vi.stubGlobal("fetch", async () => ({ ok:true, json:async () => [] }));
+  render(<CourseWorkspace />);
+  fireEvent.click(await screen.findByRole("button", { name: /B.*队列/ }));
+  expect(screen.getByText(/答对了/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /下一题/ }));
+  expect(screen.getByText(/二分查找/)).toBeTruthy();
+});

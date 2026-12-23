@@ -47,6 +47,15 @@ export function ExamSetup({ course }: { course: Course }) {
   const [exam, setExam] = useState<ExamSnapshot | null>(null);
   const [latestAttempt, setLatestAttempt] = useState<LatestAttempt | null>(null);
   const [loading, setLoading] = useState(true);
+  const [modelMode, setModelMode] = useState<string>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(apiBase + "/api/config/data-processing", { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (!controller.signal.aborted) setModelMode(data?.model_mode); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const attemptStorageKey = `term-practice:active-attempt:${course.id}`;
@@ -304,6 +313,8 @@ export function ExamSetup({ course }: { course: Course }) {
           已确认重点中有 {staleCount} 份材料不是当前版本；系统会继续按重点快照锁定的版本组卷。如需使用新课件的重点，请回到「重点确认」重新整理。
         </p>
       )}
+      {modelMode === "fake" && <p className="upload-note">演示模式使用本地模板，适合少量试题体验。正式组卷请点击右上角「演示模式」查看模型配置。</p>}
+      {modelMode === "unavailable" && <p className="upload-note">仅解析模式下可使用快速练习。请先配置出题模型再组卷。</p>}
       <div className="exam-actions panel">
         <div>
           <p className="section-kicker">READY TO BUILD</p>
@@ -317,7 +328,7 @@ export function ExamSetup({ course }: { course: Course }) {
           type="button"
           className="btn-primary"
           onClick={() => void build()}
-          disabled={loading || busy || !blueprint || blueprint.status !== "validated" || !focus || focus.status !== "confirmed" || Boolean(focus.gaps.length)}
+          disabled={modelMode === "unavailable" || loading || busy || !blueprint || blueprint.status !== "validated" || !focus || focus.status !== "confirmed" || Boolean(focus.gaps.length)}
         >
           {busy ? "正在提交…" : "生成模拟卷"}
         </button>

@@ -1,5 +1,7 @@
 "use client";
 
+import { Formula } from "../ui/Formula";
+
 export interface ExamQuestion {
   id: string;
   number: number;
@@ -42,12 +44,12 @@ export function ExamPreview({ exam, onStart }: { exam: ExamSnapshot; onStart?: (
               <h4 id={`exam-question-${question.id}`}>
                 {question.number}. {question.type_name} · {question.points} 分 · {question.difficulty}
               </h4>
-              <p>{question.text}</p>
+              <p><Formula text={question.text}/></p>
               {question.options.length > 0 && (
                 <ul aria-label={`第 ${question.number} 题选项`}>
                   {question.options.map((option, index) => (
                     <li key={`${index}-${option}`}>
-                      <span className="option-letter">{String.fromCharCode(65 + index)}.</span> {option}
+                      <span className="option-letter">{String.fromCharCode(65 + index)}.</span> <Formula text={option}/>
                     </li>
                   ))}
                 </ul>

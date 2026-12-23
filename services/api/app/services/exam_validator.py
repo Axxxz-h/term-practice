@@ -274,14 +274,14 @@ class ExamValidator:
         if draft.control in {"single_choice", "multi_select"}:
             options_valid = (
                 len(draft.options) == 4
-                and all(isinstance(item, str) and item.strip() for item in draft.options)
+                and all(isinstance(item, str) and item.strip() and len(item) <= 200 for item in draft.options)
                 and len(set(draft.options)) == 4
             )
             if not options_valid:
                 errors.append(
                     ValidationError(
                         "options_invalid",
-                        "选择题必须提供四个互不相同的非空选项",
+                        "选择题必须提供四个互不相同的非空选项，每项不超过 200 字",
                         draft.id,
                     )
                 )
@@ -356,7 +356,7 @@ class ExamValidator:
                 evidence_by_id[item].text for item in draft.explanation_evidence_ids
             ]
             if draft.control == "true_false" and isinstance(draft.answer, bool):
-                answer_supported = True
+                answer_supported = _consistent_statement(draft, source_texts)
             elif draft.control == "multi_select" and isinstance(draft.answer, list):
                 answer_supported = bool(draft.answer) and all(
                     _grounded_claim_supported(item, source_texts) for item in draft.answer
@@ -535,6 +535,47 @@ def _supported(claim: str, sources: list[str]) -> bool:
     return any(normalized in _compact(source) for source in sources)
 
 
+_MATH = re.compile(r"<=|>=|!=|[<>≥≤≠=±×÷∓^]|(?<=\w)[+*/-](?=\w)|[-+](?=\d)")
+_MATH_EQUIVALENTS = str.maketrans({"−": "-", "≤": "<=", "≥": ">=", "≠": "!="})
+
+
+def _preserves_math(text: str, sources: list[str]) -> bool:
+    def normalized(value: str) -> str:
+        return re.sub(r"\s+", "", value.translate(_MATH_EQUIVALENTS))
+
+    claim = normalized(text)
+    for match in _MATH.finditer(claim):
+        # Match the operands as well: the same symbol elsewhere proves nothing.
+        left = re.search(r"[a-zA-Z0-9_.]+$", claim[:match.start()])
+        right = re.match(r"[a-zA-Z0-9_.]+", claim[match.end():])
+        fragment = (left[0] if left else "") + match[0] + (right[0] if right else "")
+        if not any(fragment in normalized(source) for source in sources):
+            return False
+    return True
+
+
+def _consistent_statement(draft: QuestionDraft, sources: list[str]) -> bool:
+    statement = re.sub(r"^(?:根据材料[，,：:]?|判断[：:]?)", "", draft.text)
+    statement = re.sub(r"[吗么？?。\s]+$", "", statement)
+    if draft.answer and not _preserves_math(statement, sources):
+        return False
+    # Compare complete propositions. Mere substring matches lose leading negation.
+    def phrase(value: str) -> str:
+        return re.sub(r"[\s，,：:]", "", value.translate(_MATH_EQUIVALENTS))
+
+    claim = phrase(statement)
+    clauses = {phrase(c) for source in sources for c in re.split(r"[。；;！？!?\n]", source)}
+    if claim in clauses:
+        return bool(draft.answer)
+    polarity = re.compile(r"并不|没有|不|未|非")
+    for clause in clauses:
+        if (polarity.sub("", claim) == polarity.sub("", clause)
+                and abs(len(polarity.findall(claim)) - len(polarity.findall(clause))) == 1):
+            return not draft.answer
+    # A paraphrase still undergoes independent stem and explanation checks.
+    return True
+
+
 def _grounded_claim_supported(claim: str, sources: list[str]) -> bool:
     """Accept verbatim quotes or faithful summaries built from the cited source.
 
@@ -547,6 +588,8 @@ def _grounded_claim_supported(claim: str, sources: list[str]) -> bool:
     raw_claim = claim.strip()
     normalized = _compact(raw_claim)
     if len(normalized) < 2:
+        return False
+    if not _preserves_math(raw_claim, sources):
         return False
     normalized_sources = [_compact(source) for source in sources]
     normalized_sources = [source for source in normalized_sources if source]

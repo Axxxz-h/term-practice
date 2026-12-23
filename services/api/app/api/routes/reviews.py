@@ -11,6 +11,30 @@ from app.services.review_service import ReviewError, ReviewService
 router = APIRouter(tags=["reviews"])
 
 
+class Mastery(BaseModel):
+    mastered: bool
+
+
+@router.get("/api/courses/{course_id}/review")
+def course_review(
+    course_id: str, user: Annotated[UserPrincipal, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[dict]:
+    return ReviewService(db).course_review(user.id, course_id)
+
+
+@router.post("/api/courses/{course_id}/review/{question_id}")
+def mark_review(
+    course_id: str, question_id: str, payload: Mastery,
+    user: Annotated[UserPrincipal, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    try:
+        return ReviewService(db).mark_review(user.id, course_id, question_id, payload.mastered)
+    except ReviewError as error:
+        _raise(error)
+
+
 class ReviewItemPayload(BaseModel):
     question_id: str = Field(min_length=1, max_length=36)
     reason: str = Field(min_length=1, max_length=48)

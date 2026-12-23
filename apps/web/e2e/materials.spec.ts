@@ -106,7 +106,7 @@ test("A01 uploads a mixed PDF and shows its scan-page gap", async ({ page }) => 
   });
 
   await expect(page.getByText("第 2 页")).toBeVisible();
-  await expect(page.getByText("图片或扫描内容需要人工核对")).toBeVisible();
+  await expect(page.getByText("图片或扫描内容未能可靠识别，请人工核对")).toBeVisible();
   await expect(page.getByText("向量空间的基")).toBeVisible();
 });
 

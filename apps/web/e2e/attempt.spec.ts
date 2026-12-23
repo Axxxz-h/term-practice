@@ -62,11 +62,11 @@ test("A08/A09/A10/A13/A14 works through mobile answers, self-check, reporting, a
   await expect(page.getByText("已交卷，已收到 1/1 题答案。")).toBeVisible();
   await page.getByLabel("定义 · 1 分").check();
   await page.getByRole("button", { name: "保存自评" }).click();
-  await expect(page.getByText("自评分：1/2")).toBeVisible();
+  await expect(page.getByText("量表自评 1/2 分", { exact: true })).toBeVisible();
   await expect(page.getByText(/自勾复习/)).toBeVisible();
   await page.getByRole("button", { name: "题目或答案有问题" }).click();
   await page.getByLabel("问题说明").fill("题目答案需要老师核对");
   await page.getByLabel("从本次参考分排除").check();
   await page.getByRole("button", { name: "提交问题" }).click();
-  await expect(page.getByText(/已排除/)).toBeVisible();
+  await expect(page.locator(".result-verdict")).toHaveText("已排除");
 });

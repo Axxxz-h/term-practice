@@ -1,4 +1,5 @@
 import json
+import re
 from typing import Any, Protocol
 
 from app.domain.question import EvidenceChunk, QuestionDraft
@@ -49,16 +50,15 @@ class FakeModelProvider:
         else:
             source = evidence_chunks[0]
             control = blueprint_row["control"]
-            answer: Any = (
-                True
-                if control == "true_false"
-                else source.text
-                if control not in {"multi_select"}
-                else [source.text]
-            )
+            focus = blueprint_row.get("focus_point") or {}
+            excerpt = focus.get("explanation", "")
+            text = excerpt if excerpt and excerpt in source.text else source.text
+            if control in {"single_choice", "multi_select"}:
+                text = text[:200]
+            answer: Any = True if control == "true_false" else text
             options = (
                 [
-                    source.text,
+                    text,
                     "材料未提及的内容",
                     "与材料无关的说法",
                     "无法从材料推出的结论",
@@ -66,14 +66,28 @@ class FakeModelProvider:
                 if control in {"single_choice", "multi_select"}
                 else []
             )
+            if control == "multi_select":
+                # Demo selections must be distinct excerpts, even for a single sentence.
+                parts = list(dict.fromkeys(
+                    part.strip()[:200] for part in re.split(r"[。！？；，,;\n]", source.text)
+                    if len(re.sub(r"\W", "", part)) >= 2
+                ))
+                parts.sort(key=lambda part: part not in text)
+                if len(parts) < 2:
+                    text = text.strip().rstrip("。")
+                    parts = [text[:len(text) // 2], text[len(text) // 2:]]
+                answer = parts[:2]
+                text = "。".join(answer)
+                options = [answer[0], "材料未提及的内容", answer[1], "与材料无关的说法"]
             response = {
                 "type_name": blueprint_row["type_name"],
                 "control": control,
-                "text": f"根据材料回答：{source.text[:30]}",
+                "text": (f"根据材料，关于“{answer[0][:3]}…”的内容，哪些片段出自原文？"
+                         if control == "multi_select" else f"根据材料回答：{text[:30]}"),
                 "points": str(blueprint_row["points_per_question"]),
                 "difficulty": blueprint_row.get("difficulty", "基础"),
                 "answer": answer,
-                "explanation": source.text,
+                "explanation": text,
                 "focus_id": blueprint_row.get("focus_id"),
                 "evidence_ids": [source.id],
                 "answer_evidence_ids": [source.id],

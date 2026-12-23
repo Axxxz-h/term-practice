@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Sample } from "./Sample";
+import { StudyDeck } from "./StudyDeck";
+import { Library } from "lucide-react";
 import { CourseCreateForm } from "./CourseCreateForm";
 import { CourseDeleteDialog } from "./CourseDeleteDialog";
 import { CourseList, type Course } from "./CourseList";
@@ -12,13 +15,15 @@ import { clearDraftsForCourse, clearDraftsForInactiveCourses } from "../attempt/
 
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
-type CourseTab = "materials" | "blueprint" | "focus" | "exam";
+type CourseTab = "materials" | "blueprint" | "focus" | "exam" | "review" | "recall";
 
 const courseTabs: Array<{ id: CourseTab; index: string; label: string }> = [
   { id: "materials", index: "01", label: "材料管理" },
   { id: "blueprint", index: "02", label: "考试蓝图" },
   { id: "focus", index: "03", label: "重点确认" },
   { id: "exam", index: "04", label: "生成模拟卷" },
+  { id: "recall", index: "", label: "快速练习" },
+  { id: "review", index: "", label: "错题本" },
 ];
 
 export function CourseWorkspace() {
@@ -31,6 +36,23 @@ export function CourseWorkspace() {
   const [deletionNotice, setDeletionNotice] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
 
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = tabs.current;
+    const tab = nav?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!nav || !tab || typeof ResizeObserver === "undefined") return;
+    const place = () => {
+      nav.style.setProperty("--tx", tab.offsetLeft + "px");
+      nav.style.setProperty("--ty", tab.offsetTop + "px");
+      nav.style.setProperty("--tw", tab.offsetWidth + "px");
+      nav.style.setProperty("--th", tab.offsetHeight + "px");
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(nav);
+    observer.observe(tab);
+    return () => observer.disconnect();
+  }, [courseTab, selectedCourse]);
   const loadCourses = useCallback(async () => {
     setLoading(true);
     try {
@@ -61,6 +83,7 @@ export function CourseWorkspace() {
 
   function openCourse(course: Course) {
     setSelectedCourse(course);
+    window.scrollTo?.(0, 0);
     setCourseTab("materials");
     setDeletionNotice("");
   }
@@ -92,27 +115,19 @@ export function CourseWorkspace() {
       )}
       {!selectedCourse ? (
         <div className="home-view">
-          <div className="home-welcome">
-            <div>
-              <p className="section-kicker">YOUR WORKSPACE</p>
-              <h2>这次期末，从容一点。</h2>
-              <p>每门课都可以组合多份课件，沿着「材料 → 蓝图 → 重点 → 模拟卷」四步完成一轮复习。</p>
-            </div>
-            <span className="home-scope-chip">个人本地空间</span>
-          </div>
-          <div className="home-grid">
-            <section className="panel courses-panel">
+          <Sample />
+          <div className="home-grid" id="courses">
+            <section className="panel courses-panel lens">
               <header className="section-head">
                 <div>
-                  <p className="section-kicker">COURSE LIBRARY</p>
-                  <h2 id="courses-heading">我的课程</h2>
+                  <h2 id="courses-heading"><Library size={21}/>我的课程</h2>
                 </div>
                 <span className="count-badge" aria-label={`共 ${courses.length} 门课程`}>{courses.length} 门</span>
               </header>
               {loadError && <p role="alert" className="inline-error">{loadError}</p>}
               <CourseList courses={courses} onDelete={setSelected} onSelect={openCourse} />
             </section>
-            <aside className="panel create-panel" aria-label="创建课程">
+            <aside className="panel create-panel lens" aria-label="创建课程">
               <CourseCreateForm onCreated={(course) => setCourses((current) => [course, ...current])} />
             </aside>
           </div>
@@ -128,7 +143,8 @@ export function CourseWorkspace() {
               <p className="section-kicker">ACTIVE COURSE</p>
               <h2>{selectedCourse.name}</h2>
             </div>
-            <nav className="tabs" aria-label="课程工作区">
+            <nav ref={tabs} className="tabs" aria-label="课程工作区">
+              <span aria-hidden="true" className="tab-lens" />
               {courseTabs.map((tab) => (
                 <button
                   key={tab.id}
@@ -136,9 +152,9 @@ export function CourseWorkspace() {
                   className="glass-tab"
                   aria-pressed={courseTab === tab.id}
                   aria-current={courseTab === tab.id ? "step" : undefined}
-                  onClick={() => setCourseTab(tab.id)}
+                  onClick={() => { setCourseTab(tab.id); window.scrollTo(0, 0); }}
                 >
-                  <span className="tab-index" aria-hidden="true">{tab.index}</span>
+                  {tab.index && <span className="tab-index" aria-hidden="true">{tab.index}</span>}
                   {tab.label}
                 </button>
               ))}
@@ -151,6 +167,8 @@ export function CourseWorkspace() {
               <BlueprintEditor course={selectedCourse} />
             ) : courseTab === "focus" ? (
               <FocusReview course={selectedCourse} />
+            ) : courseTab === "review" || courseTab === "recall" ? (
+              <StudyDeck course={selectedCourse} mode={courseTab} onMaterials={() => setCourseTab("materials")} />
             ) : (
               <ExamSetup key={selectedCourse.id} course={selectedCourse} />
             )}

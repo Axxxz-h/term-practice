@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 MAX_QUESTION_ATTEMPTS = 4  # Initial generation plus three directed retries.
 # Bump when prompts, validators, or candidate filtering change so stale partial
 # progress from an older failed build is regenerated instead of being reused.
-BUILDER_PROGRESS_VERSION = 19
+BUILDER_PROGRESS_VERSION = 20
 _COURSE_META_PATTERN = re.compile(
     r"(主讲教师|授课教师|任课教师|教师姓名|联系方式|邮箱|e-?mail|@[A-Za-z0-9._%+-]+|"
     r"课程名称|授课时间|上课时间|学分|教材|参考书|考核方式|成绩评定|评分标准|课时安排)",
@@ -88,7 +88,7 @@ QUESTION_SCHEMA: dict[str, Any] = {
         "evidence_ids": {"type": "array", "items": {"type": "string"}},
         "answer_evidence_ids": {"type": "array", "items": {"type": "string"}},
         "explanation_evidence_ids": {"type": "array", "items": {"type": "string"}},
-        "options": {"type": "array", "items": {"type": "string"}},
+        "options": {"type": "array", "items": {"type": "string", "maxLength": 200}},
         "rubric": {
             "type": "array",
             "items": {

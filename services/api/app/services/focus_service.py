@@ -33,7 +33,7 @@ class FocusVersionNotConfirmed(ValueError):
     pass
 
 
-_CHAPTER_RE = re.compile(r"第\s*([0-9一二三四五六七八九十百]+)\s*章")
+_CHAPTER_RE = re.compile(r"第\s*([0-9一二三四五六七八九十百零〇两]+)\s*章")
 _QUOTED_TOPIC_RE = re.compile(r"[《“\"]([^》”\"]+)[》”\"]")
 _BOILERPLATE_TOKENS = (
     "thanksforyourattention",
@@ -104,8 +104,12 @@ def _number_key(value: str) -> str:
         return str(digits[value])
     if "百" in value:
         hundreds, rest = value.split("百", maxsplit=1)
-        hundred_value = digits.get(hundreds, 1) * 100
-        return str(hundred_value + int(_number_key(rest) if rest else 0))
+        if hundreds not in digits or "百" in rest:
+            return value
+        remainder = _number_key(rest.lstrip("零〇")) if rest else "0"
+        if not remainder.isdigit() or int(remainder) >= 100:
+            return value
+        return str(digits[hundreds] * 100 + int(remainder))
     if "十" in value:
         tens, ones = value.split("十", maxsplit=1)
         return str((digits.get(tens, 1) * 10) + digits.get(ones, 0))
@@ -117,13 +121,39 @@ def _compact(value: str) -> str:
 
 
 def _chapter_number(value: str) -> str | None:
-    match = re.search(r"第\s*([0-9一二三四五六七八九十百]+)\s*章", value)
+    match = _CHAPTER_RE.search(value)
     return _number_key(match.group(1)) if match else None
+
+
+_NUM = r"[0-9一二三四五六七八九十百零〇两]{1,6}"
+_INTERVAL = re.compile(rf"第\s*({_NUM})\s*章?\s*(?:至|到|[-—–~～])\s*第?\s*({_NUM})\s*章")
+_PREFIX = re.compile(rf"前\s*({_NUM})\s*章")
+_LIST = re.compile(rf"第\s*({_NUM}(?:\s*[、,，]\s*{_NUM})+)\s*章")
+
+
+def expand_scope(scope: str) -> str:
+    def interval(start: str, end: str, original: str) -> str:
+        lo, hi = _number_key(start), _number_key(end)
+        if lo.isdigit() and hi.isdigit() and 0 <= int(hi) - int(lo) < 200:
+            return "、".join(f"第{i}章" for i in range(int(lo), int(hi) + 1))
+        return original
+
+    scope = _INTERVAL.sub(lambda m: interval(m[1], m[2], m[0]), scope)
+    scope = _PREFIX.sub(lambda m: interval("1", m[1], m[0]), scope)
+    return _LIST.sub(lambda m: "、".join(
+        f"第{n}章" for n in re.split(r"\s*[、,，]\s*", m[1])
+    ), scope)
+
+
+def scope_chapters(scope: str) -> list[int]:
+    numbers = (_number_key(m[1]) for m in _CHAPTER_RE.finditer(expand_scope(scope)))
+    return sorted({int(n) for n in numbers if n.isdigit()})
 
 
 def find_scope_gaps(scope: str, evidence: list[EvidenceReference]) -> list[dict]:
     if not scope.strip():
         return []
+    scope = expand_scope(scope)
     available_numbers = {_chapter_number(item.unit_key) for item in evidence}
     available_numbers.update(_chapter_number(str(item.location)) for item in evidence)
     available_numbers.update(_chapter_number(item.text) for item in evidence)
@@ -171,6 +201,7 @@ def _scope_topics(scope: str) -> list[str]:
 def filter_evidence_for_scope(
     exam_scope: str, evidence: dict[str, EvidenceReference]
 ) -> dict[str, EvidenceReference]:
+    exam_scope = expand_scope(exam_scope)
     chapter_numbers = {_number_key(match.group(1)) for match in _CHAPTER_RE.finditer(exam_scope)}
     if chapter_numbers:
         matching = {
@@ -261,6 +292,28 @@ class FocusService:
             )
         return result
 
+    def recall(self, user_id: str, course_id: str) -> list[dict]:
+        if not self.has_owned_course(user_id, course_id):
+            raise FocusError(404, "课程不存在")
+        material_ids = list(self.db.scalars(select(Material.id).where(
+            Material.course_id == course_id, Material.user_id == user_id,
+            Material.is_current.is_(True), Material.status.in_(["completed", "partial"]),
+        )))
+        evidence = self._evidence(user_id, course_id, material_ids)
+        cards = []
+        for candidate in self._default_candidates(evidence):
+            chunk = evidence[candidate["evidence_ids"][0]]
+            location = re.sub(
+                r"^(page|slide|paragraph):(\d+)$",
+                lambda match: f"第 {match[2]} " + {"page": "页", "slide": "张", "paragraph": "段"}[match[1]],
+                chunk.unit_key,
+            )
+            cards.append({
+                "id": str(len(cards)), "text": candidate["explanation"],
+                "source": f"{chunk.material_name} · {location}",
+            })
+        return cards
+
     @staticmethod
     def _default_candidates(evidence: dict[str, EvidenceReference]) -> list[dict]:
         """Build review candidates fairly across every selected material.
@@ -282,7 +335,11 @@ class FocusService:
         for material_name in sorted(by_material):
             items = sorted(
                 by_material[material_name],
-                key=lambda entry: (json.dumps(entry.location, ensure_ascii=False, sort_keys=True), entry.id),
+                key=lambda entry: (
+                    next((entry.location[k] for k in ("page", "slide", "paragraph")
+                          if isinstance(entry.location.get(k), int)), 0),
+                    json.dumps(entry.location, ensure_ascii=False, sort_keys=True), entry.id,
+                ),
             )
             local_seen: dict[str, dict] = {}
             for item in items:
@@ -321,11 +378,14 @@ class FocusService:
                         local_seen[key] = candidate
                     if item.id not in candidate["evidence_ids"]:
                         candidate["evidence_ids"].append(item.id)
-            ranked = sorted(
-                local_seen.values(),
-                key=lambda entry: (-entry["_score"], entry["_order"]),
-            )[:16]
-            ranked.sort(key=lambda entry: entry["_order"])
+            # Preserve coverage of later pages by choosing a high-scoring sentence
+            # in each consecutive band, instead of taking only the top 16 globally.
+            pool = list(local_seen.values())
+            budget = min(len(pool), max(16, min(40, (len(items) + 3) // 4)))
+            ranked = []
+            for i in range(budget):
+                band = pool[i * len(pool) // budget : (i + 1) * len(pool) // budget]
+                ranked.append(max(band, key=lambda entry: (entry["_score"], -entry["_order"])))
             per_material_candidates.append(ranked)
 
         # Merge round-robin across materials, de-duplicating identical sentences

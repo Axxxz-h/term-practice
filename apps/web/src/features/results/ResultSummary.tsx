@@ -1,5 +1,7 @@
 "use client";
 
+import { Formula } from "../ui/Formula";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { QuestionReportButton } from "./QuestionReportButton";
 import { ReviewQueue } from "./ReviewQueue";
@@ -53,6 +55,7 @@ type VerdictTone = "correct" | "partial" | "wrong" | "review" | "excluded";
 
 function getVerdict(score: ScoreItem): { key: string; label: string; tone: VerdictTone } {
   if (score.excluded) return { key: "excluded", label: "已排除", tone: "excluded" };
+  if (score.status === "needs_review" && score.self_awarded_points != null) return { key: "self", label: "已自评", tone: "review" };
   if (score.status === "needs_review") return { key: "review", label: "待复核", tone: "review" };
   const earned = Number(score.points_awarded);
   const max = Number(score.max_points);
@@ -162,7 +165,7 @@ export function ResultSummary({ attemptId }: { attemptId: string }) {
     for (const score of sortedScores) {
       if (score.excluded) continue;
       if (score.status === "needs_review") {
-        review += 1;
+        if (score.self_awarded_points == null) review += 1;
         continue;
       }
       const earned = Number(score.points_awarded);
@@ -180,7 +183,7 @@ export function ResultSummary({ attemptId }: { attemptId: string }) {
       });
     }
     if (filter === "review") {
-      return sortedScores.filter((score) => !score.excluded && score.status === "needs_review");
+      return sortedScores.filter((score) => !score.excluded && score.status === "needs_review" && score.self_awarded_points == null);
     }
     return sortedScores;
   }, [filter, sortedScores]);
@@ -190,6 +193,13 @@ export function ResultSummary({ attemptId }: { attemptId: string }) {
     {error && <button type="button" className="btn-ghost btn-sm" onClick={() => { setError(""); void load(); }}>重试</button>}
   </div>;
 
+  const counted = sortedScores.filter(s => !s.excluded);
+  const automatic = counted.filter(s => s.status !== "needs_review");
+  const self = counted.filter(s => s.status === "needs_review" && s.self_awarded_points != null);
+  const pending = counted.filter(s => s.status === "needs_review" && s.self_awarded_points == null);
+  const sum = (items: ScoreItem[], key: "points_awarded" | "max_points" | "self_awarded_points") =>
+    Number(items.reduce((n, s) => n + Number(s[key] ?? 0), 0).toFixed(6));
+  const earned = Number((sum(automatic, "points_awarded") + sum(self, "self_awarded_points")).toFixed(6));
   const questionNumbers = Object.fromEntries(result.scores.map((score) => [score.question_id, score.number]));
   const filters: Array<{ key: FilterKey; label: string; count: number }> = [
     { key: "all", label: "全部", count: sortedScores.length },
@@ -202,7 +212,12 @@ export function ResultSummary({ attemptId }: { attemptId: string }) {
       <div className="result-hero-score">
         <p className="section-kicker">ANSWER REVIEW</p>
         <h4 id="result-summary-heading">参考评分与逐题解析</h4>
-        <p className="score-hero">{result.total_awarded}/{result.total_max}<span className="score-unit">分</span></p>
+        {(pending.length || self.length) ? <>
+          <p className="score-hero">{pending.length ? "已评" : "综合"} {earned}/{sum([...automatic, ...self], "max_points")} 分</p>
+          <p>自动评分 {sum(automatic, "points_awarded")}/{sum(automatic, "max_points")} 分</p>
+          {!!self.length && <p>量表自评 {sum(self, "self_awarded_points")}/{sum(self, "max_points")} 分</p>}
+          {!!pending.length && <p>待复核 {sum(pending, "max_points")} 分，暂不计入已评总分</p>}
+        </> : <p className="score-hero">{result.total_awarded}/{result.total_max} 分</p>}
         {result.result && <>
           <p className="result-hero-meta">
             已作答 {result.result.answered_count ?? 0}/{result.result.total_questions ?? sortedScores.length} 题
@@ -260,12 +275,12 @@ export function ResultSummary({ attemptId }: { attemptId: string }) {
                   </div>
                   <div className="result-card-badges">
                     <span className={`result-verdict is-${verdict.tone}`}>{verdict.label}</span>
-                    <span className="result-points">{score.excluded ? "已排除" : `${score.points_awarded} / ${score.max_points} 分`}</span>
+                    <span className="result-points">{score.excluded ? "已排除" : score.status === "needs_review" && score.self_awarded_points == null ? `待评 / ${score.max_points} 分` : `${score.self_awarded_points ?? score.points_awarded} / ${score.max_points} 分`}</span>
                   </div>
                 </header>
 
                 <h5 id={`result-question-${score.question_id}`} className="result-stem">
-                  {score.text?.trim() ? score.text : `第 ${score.number} 题`}
+                  {score.text?.trim() ? <Formula text={score.text}/> : `第 ${score.number} 题`}
                 </h5>
 
                 {hasOptions && <>
@@ -279,7 +294,7 @@ export function ResultSummary({ attemptId }: { attemptId: string }) {
                         className={`result-option${isCorrect ? " is-correct" : ""}${selectedWrong ? " is-wrong" : ""}${isSelected ? " is-selected" : ""}`}
                       >
                         <span className="result-option-letter">{optionLabel(index)}</span>
-                        <span className="result-option-text">{option}</span>
+                        <span className="result-option-text"><Formula text={option}/></span>
                         <span className="result-option-tags">
                           {isCorrect && <span className="result-option-tag is-correct">正确答案</span>}
                           {isSelected && <span className={`result-option-tag ${isCorrect ? "is-correct" : "is-wrong"}`}>你的作答</span>}
@@ -302,7 +317,7 @@ export function ResultSummary({ attemptId }: { attemptId: string }) {
                 {!hasOptions && <div className="result-answer-compare">
                   <div className="result-answer-box is-reference">
                     <span className="result-answer-label">参考答案</span>
-                    <p>{formatOpenAnswer(score.reference_answer, score.control)}</p>
+                    <p><Formula text={formatOpenAnswer(score.reference_answer, score.control)}/></p>
                   </div>
                   <div className={`result-answer-box ${unanswered ? "is-empty" : verdict.tone === "correct" ? "is-correct" : "is-user"}`}>
                     <span className="result-answer-label">你的作答</span>
@@ -316,7 +331,7 @@ export function ResultSummary({ attemptId }: { attemptId: string }) {
                     <h6>详细解析</h6>
                   </div>
                   {score.explanation?.trim()
-                    ? <p>{score.explanation}</p>
+                    ? <p><Formula text={score.explanation}/></p>
                     : <p className="result-empty-copy">本题暂无文字解析，可结合参考答案与原文依据复盘。</p>}
                 </section>
 

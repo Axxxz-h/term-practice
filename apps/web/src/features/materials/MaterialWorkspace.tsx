@@ -208,9 +208,9 @@ export function MaterialWorkspace({ course }: { course: Course }) {
       <header className="tab-head">
         <div>
           <p className="section-kicker">STEP 01 · SOURCE MATERIALS</p>
-          <h3 id="materials-heading">{course.name} · 课程材料</h3>
+          <h3 id="materials-heading"><span className="course-prefix">{course.name} · </span>课程材料</h3>
         </div>
-        <p className="tab-lead">可以同时导入同一门课的多份 PPT、PDF、Word 或图片截图。图片与扫描内容会在本机自动 OCR；后续重点与模拟题只会引用这里确认过的材料内容，并标明各自出处。</p>
+        <p className="tab-lead">上传后自动在本机识别文字。核对原文后，进入快速练习或设置考试蓝图。</p>
       </header>
       {message && <p role="alert" className="inline-error">{message}</p>}
       <div className="materials-layout">

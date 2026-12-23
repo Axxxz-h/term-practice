@@ -1,5 +1,7 @@
 "use client";
 
+import { Formula } from "../ui/Formula";
+
 import { useId, useState } from "react";
 
 type Answer = string | string[] | boolean | null;
@@ -22,7 +24,7 @@ export function AnswerInput({
   if (control === "single_choice") {
     return <fieldset disabled={disabled} aria-label="单选答案" className="answer-options">
       {options.map((option, index) => <label key={`${index}-${option}`} className="option-pill">
-        <input type="radio" name={`single-choice-${groupId}`} checked={value === option} onChange={() => onChange(option)} /> <span>{String.fromCharCode(65 + index)}.</span> {option}
+        <input type="radio" name={`single-choice-${groupId}`} checked={value === option} onChange={() => onChange(option)} /> <span>{String.fromCharCode(65 + index)}.</span> <Formula text={option}/>
       </label>)}
     </fieldset>;
   }
@@ -30,7 +32,7 @@ export function AnswerInput({
     const selected = Array.isArray(value) ? value : [];
     return <fieldset disabled={disabled} aria-label="多选答案" className="answer-options">
       {options.map((option, index) => <label key={`${index}-${option}`} className="option-pill">
-        <input type="checkbox" checked={selected.includes(option)} onChange={(event) => onChange(event.target.checked ? [...selected, option] : selected.filter((item) => item !== option))} /> <span>{String.fromCharCode(65 + index)}.</span> {option}
+        <input type="checkbox" checked={selected.includes(option)} onChange={(event) => onChange(event.target.checked ? [...selected, option] : selected.filter((item) => item !== option))} /> <span>{String.fromCharCode(65 + index)}.</span> <Formula text={option}/>
       </label>)}
     </fieldset>;
   }

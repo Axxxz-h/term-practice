@@ -11,6 +11,17 @@ from app.services.focus_service import FocusError, FocusService
 router = APIRouter(tags=["focus"])
 
 
+@router.get("/api/courses/{course_id}/recall")
+def recall(
+    course_id: str, user: Annotated[UserPrincipal, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[dict]:
+    try:
+        return FocusService(db).recall(user.id, course_id)
+    except FocusError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
 class FocusExtractPayload(BaseModel):
     material_version_ids: list[str] = Field(min_length=1, max_length=20)
     blueprint_version_id: str

@@ -97,7 +97,7 @@ export function MaterialUpload({ courseId, onUploaded }: MaterialUploadProps) {
           successCount += 1;
           outcomes.push(`${file.name} 已接收，正在排队解析。`);
           setProgress((current) => current.map((item, itemIndex) =>
-            itemIndex === index ? { ...item, state: "done", detail: "已接收，排队解析中" } : item));
+            itemIndex === index ? { ...item, state: "done", detail: "已接收" } : item));
         } catch {
           setProgress((current) => current.map((item, itemIndex) =>
             itemIndex === index ? { ...item, state: "error", detail: "网络中断，未上传成功" } : item));
@@ -105,7 +105,7 @@ export function MaterialUpload({ courseId, onUploaded }: MaterialUploadProps) {
         }
       }
       const summary = successCount > 0
-        ? `${successCount} 份已接收，正在排队解析。`
+        ? `${successCount} 份已接收，请在课件列表查看解析进度。`
         : "本次没有文件上传成功，请查看失败原因后重试。";
       setMessage([summary, ...errors].join(" "));
     } finally {
@@ -134,8 +134,7 @@ export function MaterialUpload({ courseId, onUploaded }: MaterialUploadProps) {
         <span className="upload-badge" aria-hidden="true">PDF · PPTX · DOCX · 图片</span>
       </header>
       <p className="upload-description">
-        可一次选择多份文件。支持 PDF、PPTX、DOCX 以及 PNG、JPG、WebP 图片；图片、扫描页与课件内嵌图会在本机自动 OCR。
-        同一门课同时保留最多 {maxCount} 份当前课件（同名重传会生成新版本并替换当前版），单份不超过 {maxFileMiB} MiB，全部版本合计不超过 {maxTotalMiB} MiB。
+        每门课最多 {maxCount} 份，单份不超过 {maxFileMiB} MiB，含历史版本共 {maxTotalMiB} MiB。
       </p>
       {policy?.external_model_processing && (
         <div className="upload-note">
@@ -171,7 +170,7 @@ export function MaterialUpload({ courseId, onUploaded }: MaterialUploadProps) {
         <span className="file-picker-icon" aria-hidden="true">＋</span>
         <span className="file-picker-copy">
           <strong>{busy ? "正在上传…" : "选择文件，或把课件、截图拖到这里"}</strong>
-          <span>支持一次上传多份课件或图片，解析完成后可在下方逐份核对原文与 OCR 结果。</span>
+          <span>支持多选，同名文件会替换当前版本。</span>
         </span>
         <input
           aria-label="选择课件文件"

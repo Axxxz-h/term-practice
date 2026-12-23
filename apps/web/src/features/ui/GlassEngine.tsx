@@ -1,5 +1,6 @@
 "use client";
 
+import { mountOptics } from "./refraction";
 import { useEffect } from "react";
 
 const PULL_LIMIT = 6;
@@ -13,6 +14,7 @@ const PULL_LIMIT = 6;
 export function GlassEngine() {
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const cleanupOptics = mountOptics();
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const fine = window.matchMedia("(pointer: fine)").matches;
 
@@ -30,7 +32,10 @@ export function GlassEngine() {
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
       const node = findControl(event.target);
+      if (reduce) return;
       if (node) setSpotlight(node, event.clientX, event.clientY);
+      const pane = event.target instanceof Element ? event.target.closest<HTMLElement>(".lens,.workspace-bar") : null;
+      if (pane) setSpotlight(pane, event.clientX, event.clientY);
     };
 
     let pull: { el: HTMLElement; startX: number; startY: number; pointerId: number } | null = null;
@@ -55,13 +60,11 @@ export function GlassEngine() {
       button.appendChild(drop);
       window.setTimeout(() => drop.remove(), 700);
 
-      if (fine) {
-        pull = { el: button, startX: event.clientX, startY: event.clientY, pointerId: event.pointerId };
-      }
+      pull = { el: button, startX: event.clientX, startY: event.clientY, pointerId: event.pointerId };
     };
 
     const onPullMove = (event: PointerEvent) => {
-      if (!pull || event.pointerId !== pull.pointerId) return;
+      if (!fine || !pull || event.pointerId !== pull.pointerId) return;
       const dx = Math.max(-PULL_LIMIT, Math.min(PULL_LIMIT, event.clientX - pull.startX));
       const dy = Math.max(-PULL_LIMIT, Math.min(PULL_LIMIT, event.clientY - pull.startY));
       pull.el.style.setProperty("--pull-x", `${dx}px`);
@@ -95,6 +98,7 @@ export function GlassEngine() {
     window.addEventListener("keydown", onKeyDown);
 
     return () => {
+      cleanupOptics();
       document.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointermove", onPullMove);
       document.removeEventListener("pointerdown", onPointerDown);

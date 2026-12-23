@@ -198,7 +198,7 @@ def run_material_job(
         db.commit()
 
     for index, unit in enumerate(units):
-        if time.monotonic() - started > timeout_seconds:
+        if time.monotonic() - started >= timeout_seconds:
             with session_factory() as db:
                 material = db.get(Material, material_id)
                 job = db.scalar(select(MaterialParseJob).where(MaterialParseJob.material_id == material_id))

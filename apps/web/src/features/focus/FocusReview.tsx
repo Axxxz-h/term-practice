@@ -255,7 +255,7 @@ export function FocusReview({ course }: { course: Course }) {
       <header className="tab-head">
         <div>
           <p className="section-kicker">STEP 03 · FOCUS REVIEW</p>
-          <h3 id="focus-heading">{course.name} · 重点确认</h3>
+          <h3 id="focus-heading"><span className="course-prefix">{course.name} · </span>重点确认</h3>
         </div>
         <p className="tab-lead">考试范围只用于筛选和排序，不能作为知识内容来源。每条解释都应能回到已导入材料。</p>
       </header>

@@ -1,8 +1,10 @@
 "use client";
 
+import { Formula } from "../ui/Formula";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnswerInput } from "./AnswerInput";
-import { useAutosave, type AnswerValue } from "./useAutosave";
+import { enqueueSave, useAutosave, type AnswerValue } from "./useAutosave";
 import { draftStorageKey } from "./draftStorage";
 import { ResultSummary } from "../results/ResultSummary";
 
@@ -29,7 +31,8 @@ export function AttemptPage({
   const [loadFailed, setLoadFailed] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, AnswerValue>>({});
+  const drafts = useRef<Record<string, AnswerValue>>({});
+  const [submitting, setSubmitting] = useState(false);
   const [offlineDrafts, setOfflineDrafts] = useState<Record<string, AnswerValue>>({});
   const expiryRequestSent = useRef(false);
   const onExitRef = useRef(onExit);
@@ -98,21 +101,32 @@ export function AttemptPage({
   }, [attempt, attemptId, courseId]);
 
   const onDraft = useCallback((questionId: string, answer: AnswerValue) => {
-    setDrafts((current) => ({ ...current, [questionId]: answer }));
+    drafts.current[questionId] = answer;
   }, []);
 
   const submit = useCallback(async (manual = false) => {
     let unsynced = false;
     if (manual) {
-      await Promise.all(Object.entries(drafts).filter(([, answer]) => answer !== null).map(async ([questionId, answer]) => {
+      setSubmitting(true);
+      await Promise.all(Object.entries(drafts.current).filter(([, answer]) => answer !== null).map(async ([questionId, answer]) => {
         try {
-          const saveResponse = await fetch(`${apiBase}/api/attempts/${attemptId}/answers`, {
-            method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ question_id: questionId, answer }),
+          await enqueueSave(draftStorageKey(courseId, attemptId, questionId), async () => {
+            const saveResponse = await fetch(`${apiBase}/api/attempts/${attemptId}/answers`, {
+              method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ question_id: questionId, answer }),
+            });
+            if (!saveResponse.ok) {
+              if (saveResponse.status === 409) await load();
+              unsynced = true;
+            }
           });
-          if (!saveResponse.ok) unsynced = true;
         } catch { unsynced = true; }
       }));
+    }
+    if (unsynced) {
+      setSubmitting(false);
+      setMessage("部分答案未同步，已保留草稿。请检查连接后重新提交。");
+      return;
     }
     const key = `attempt-submit:${attemptId}`;
     const response = await fetch(`${apiBase}/api/attempts/${attemptId}/submit`, {
@@ -123,9 +137,9 @@ export function AttemptPage({
     setSubmitted(true);
     setMessage(payload.timed_out
       ? "考试时间已到，已按服务器收到的答案结算；本机迟到草稿只供复盘。"
-      : `已交卷，已收到 ${payload.answered_count ?? 0}/${payload.total_questions ?? 0} 题答案。${unsynced ? "未能同步的本机草稿不计入成绩。" : ""}`);
+      : `已交卷，已收到 ${payload.answered_count ?? 0}/${payload.total_questions ?? 0} 题答案。`);
     await load();
-  }, [attemptId, drafts, load]);
+  }, [attemptId, courseId, load]);
 
   useEffect(() => {
     if (!attempt?.deadline_at || attempt.status !== "in_progress") return;
@@ -184,9 +198,12 @@ export function AttemptPage({
     </div>
     {message && <p role="status">{message}</p>}
     <ol>
-      {attempt.questions.map((question) => <AttemptQuestionView key={question.id} courseId={courseId} attemptId={attempt.id} question={question} initialAnswer={answers.get(question.id)} onDraft={onDraft} disabled={false} />)}
+      {attempt.questions.map((question) => <AttemptQuestionView key={question.id} courseId={courseId} attemptId={attempt.id} question={question} initialAnswer={answers.get(question.id)} onDraft={onDraft} disabled={submitting || remaining === 0} />)}
     </ol>
-    <button type="button" className="btn-primary" onClick={() => void submit(true).catch((error) => setMessage(error instanceof Error ? error.message : "交卷失败。"))}>提交试卷</button>
+    <button type="button" className="btn-primary" disabled={submitting || remaining === 0} onClick={() => void submit(true).catch((error) => {
+      setSubmitting(false);
+      setMessage(error instanceof Error ? error.message : "交卷失败。");
+    })}>提交试卷</button>
   </section>;
 }
 
@@ -203,5 +220,5 @@ function AttemptQuestionView({ courseId, attemptId, question, initialAnswer, onD
   const maxLength = question.control === "long_text" ? 8000 : 2000;
   const overLimit = typeof draft.answer === "string" && Array.from(draft.answer).length > maxLength;
   const label = overLimit ? "超出上限，无法同步" : draft.status === "local" ? "仅在本机" : draft.status === "synced" ? "已同步" : draft.status === "saving" ? "同步中…" : "未作答";
-  return <li><article><h4>{question.number}. {question.type_name} · {question.points} 分</h4><p>{question.text}</p><AnswerInput control={question.control} options={question.options} value={draft.answer} onChange={draft.setAnswer} disabled={disabled} /><small role="status">{label}</small></article></li>;
+  return <li><article><h4>{question.number}. {question.type_name} · {question.points} 分</h4><p><Formula text={question.text}/></p><AnswerInput control={question.control} options={question.options} value={draft.answer} onChange={draft.setAnswer} disabled={disabled} /><small role="status">{label}</small></article></li>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { FolderPlus, ArrowRight } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { Course } from "./CourseList";
 
@@ -41,11 +42,10 @@ export function CourseCreateForm({ onCreated }: CourseCreateFormProps) {
   return (
     <form onSubmit={submit} className="create-form">
       <div>
-        <p className="section-kicker">NEW COURSE</p>
-        <h3>创建新课程</h3>
-        <p className="form-hint">给这门课起个名字，随后导入课件、确认重点并生成模拟卷。</p>
+        <h3><FolderPlus size={21}/>创建新课程</h3>
+        <p className="form-hint">支持 PPTX、PDF、Word 与图片，自动识别扫描页。</p>
       </div>
-      <label htmlFor="course-name" className="field-label">课程名称</label>
+      <label htmlFor="course-name" className="sr-only">课程名称</label>
       <div className="create-row">
         <input
           id="course-name"
@@ -53,10 +53,10 @@ export function CourseCreateForm({ onCreated }: CourseCreateFormProps) {
           onChange={(event) => setName(event.target.value)}
           maxLength={120}
           required
-          placeholder="例如：数据结构 · 期末冲刺"
+          placeholder="输入课程名称，如高等数学"
         />
-        <button type="submit" className="btn-primary" disabled={saving}>
-          {saving ? "创建中…" : "创建课程"}
+        <button type="submit" aria-label="创建课程" className="btn-primary" disabled={saving}>
+          {saving ? "…" : <ArrowRight size={21}/>}
         </button>
       </div>
       {error && <p role="alert">{error}</p>}

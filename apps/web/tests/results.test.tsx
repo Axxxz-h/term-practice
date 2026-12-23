@@ -144,3 +144,17 @@ describe("result review", () => {
     expect(screen.getByText("待复习清单")).toBeTruthy();
   });
 });
+it("separates pending grades from earned points", async () => {
+  vi.stubGlobal("fetch", async () => ({ ok:true, json:async () => baseResult }));
+  render(<ResultSummary attemptId="a" />);
+  expect(await screen.findByText(/自动评分 2.*6/)).toBeTruthy();
+  expect(screen.getByText(/待复核 4 分/)).toBeTruthy();
+});
+
+it("typesets math in returned explanations", async () => {
+  const scores = [{ ...baseResult.scores[0], explanation: "性质 $x^2$" }];
+  vi.stubGlobal("fetch", async () => ({ ok:true, json:async () => ({ ...baseResult, scores }) }));
+  const { container } = render(<ResultSummary attemptId="math" />);
+  await screen.findByText(scores[0].text);
+  expect(container.querySelector("math")).toBeTruthy();
+});

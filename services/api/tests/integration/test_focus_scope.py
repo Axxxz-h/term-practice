@@ -294,3 +294,15 @@ def test_confirmed_focus_keeps_its_original_evidence_snapshot(client, app) -> No
     archived = client.get(f"/api/courses/{course['id']}/focus/{confirmed['version']}").json()
     assert archived["points"][0]["evidence"][0]["text"] == original_text
     assert archived["points"][0]["evidence"][0]["available"] is False
+
+def test_local_recall_uses_only_confirmed_current_text(client, app):
+    uid = local_user(app)
+    for status in ("parsed", "needs_confirmation"):
+        cid = client.post("/api/courses", json={"name": status}).json()["id"]
+        _add_source(app, uid, cid, text="矩阵乘法满足结合律。", status=status)
+        cards = client.get(f"/api/courses/{cid}/recall").json()
+        if status == "parsed":
+            assert cards[0]["text"] == "矩阵乘法满足结合律。"
+            assert cards[0]["source"] == "lecture.pdf · 第1章"
+        else:
+            assert cards == []

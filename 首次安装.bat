@@ -8,8 +8,15 @@ set "PYTHON=%API_DIR%\.venv\Scripts\python.exe"
 
 where python >nul 2>nul
 if errorlevel 1 (
-  echo [Term Practice] Python 3.12 or newer is required.
+  echo [Term Practice] Python 3.12, 3.13 or 3.14 is required.
   echo Install it from https://www.python.org/downloads/ and enable "Add python.exe to PATH".
+  pause
+  exit /b 1
+)
+
+python -c "import sys; sys.exit(0 if (3, 12) <= sys.version_info[:2] < (3, 15) else 1)"
+if errorlevel 1 (
+  echo [Term Practice] Select Python 3.12, 3.13 or 3.14 in PATH and retry.
   pause
   exit /b 1
 )

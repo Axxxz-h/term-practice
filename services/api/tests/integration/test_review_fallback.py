@@ -243,3 +243,22 @@ def test_numeric_attempt_uses_blueprint_unit_and_tolerance(client, app):
     score = client.get(f"/api/attempts/{attempt['id']}/result").json()["scores"][0]
     assert score["status"] == "graded"
     assert score["points_awarded"] == "2"
+
+
+def test_course_review_can_be_mastered_and_restored(client, app):
+    course, exam, q = _fixture(app, local_user(app), control="single_choice",
+                               answer="甲", options=["甲", "乙"])
+    attempt = client.post(f"/api/courses/{course}/exams/{exam}/attempts").json()["id"]
+    base = f"/api/attempts/{attempt}"
+    deck = f"/api/courses/{course}/review"
+    assert client.get(deck).json() == []
+    client.post(base + "/answers", json={"question_id": q, "answer": "乙"})
+    client.post(base + "/submit", headers={"Idempotency-Key": "submit"})
+    client.get(base + "/result")
+    items = client.get(deck).json()
+    assert items[0]["reference_answer"] == "甲"
+    assert client.post(deck + "/" + q, json={"mastered": True}).status_code == 200
+    assert client.get(deck).json()[0]["mastered"] is True
+    assert not client.get(base + "/result").json()["review_items"]
+    client.post(deck + "/" + q, json={"mastered": False})
+    assert client.get(base + "/result").json()["review_items"]

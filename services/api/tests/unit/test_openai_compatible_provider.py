@@ -327,3 +327,15 @@ def test_provider_rejects_truncated_or_invalid_json():
                 provider.generate_json({}, [_evidence()], {"control": "long_text"})
         finally:
             provider.close()
+
+
+def test_model_check_never_generates_or_sends_material():
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.path == "/v1/models"
+        assert not request.content
+        return httpx.Response(200, json={"data": [{"id": "test-model"}]})
+
+    assert _provider(handler).check_connection()["available"] is True
+    failed = _provider(lambda _: httpx.Response(401, text="secret")).check_connection()
+    assert not failed["available"] and "secret" not in str(failed)
