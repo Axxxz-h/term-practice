@@ -21,7 +21,7 @@ body, html { background:#102a51 }
 .logotype,.logotype:hover { font-size:21px; color:white; font-weight:700; text-decoration:none; letter-spacing:.02em }
 .app-icon {
   display:grid; place-items:center; height:42px; width:42px; border-radius:14px;
-  background:linear-gradient(150deg,#a6efff 0%,#47a7ff 36%,#2463fb 95%); box-shadow:var(--rim);
+  background:url("/mark.svg") center / cover; box-shadow:var(--rim);
 }
 .desk :is(.lens,.mode,.help,.start,.workspace-bar,.tab-lens) {
   --lens: ; --frost:blur(12px) saturate(135%);

@@ -2,7 +2,7 @@
 
 **把老师的课件变成你的模拟卷。** 导入一学期的 PPT、PDF、Word 和截图，选好考试范围，按题型与分值生成试卷。交卷后，从每道题的解析回到课件原文。
 
-[下载源码包](https://github.com/Axxxz-h/term-practice/archive/refs/heads/main.zip) · [Windows 启动](#直接启动) · [模型配置](#模型配置) · [常见问题](#常见问题)
+[在线试做 5 题](https://axxxz-h.github.io/term-practice/#demo) · [下载 Windows x64 免安装版](https://github.com/Axxxz-h/term-practice/releases/latest/download/Term-Practice-Windows-x64.zip) · [下载源码包](https://github.com/Axxxz-h/term-practice/archive/refs/heads/main.zip) · [Windows 启动](#直接启动) · [模型配置](#模型配置) · [常见问题](#常见问题)
 
 ![期末练场首页，左侧可创建课程，右侧可试做一道例题](docs/images/home.webp)
 
@@ -17,13 +17,25 @@
 
 ## 直接启动
 
-Windows 用户准备 **Python 3.12、3.13 或 3.14**，安装时勾选加入 PATH。无需账号、Docker、Node 或独立数据库。
+**Windows x64 免安装版**　从 [Releases](https://github.com/Axxxz-h/term-practice/releases/latest) 下载 `Term-Practice-Windows-x64.zip`，完整解压到可写目录，双击 `启动期末练场.exe`。保留启动窗口，用随包的「示例课件-数据结构.docx」试试快速练习。升级前请备份 `data` 和个人配置。程序未作代码签名，请核对发布页 SHA-256。
+
+**从源码启动**　Windows 用户准备 **Python 3.12、3.13 或 3.14**，安装时勾选加入 PATH。无需账号、Docker、Node 或独立数据库。
 
 1. 下载并解压源码包，双击 `首次安装.bat`。首次安装需要网络，依赖与本机 OCR 模型会下载到本地。
 2. 双击 `启动期末练场.bat`，浏览器会打开 [本地工作台](http://localhost:3000)。关闭命令行窗口或按 Ctrl+C 即可停止服务。
 3. 点击「新建课程」，输入课程名并按回车。打开材料，拖入课件，核对识别结果后就能进行快速练习。
 
 > 默认使用演示模式。首页示例题和本地模板可以体验操作，模板题不适合用于评估真实成绩。正式组卷前请配置模型。
+
+macOS 和 Linux 用户可在源码根目录创建 Python 虚拟环境后启动本地服务。免安装包仅支持 Windows x64。
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install ./services/api
+cd services/api
+python -m app.local_server
+```
 
 ## 模型配置
 

@@ -1,13 +1,13 @@
 import { CourseWorkspace } from "../features/course/CourseWorkspace";
 import { ApiStatus } from "../features/ui/ApiStatus";
-import { BookOpen, HardDrive } from "lucide-react";
+import { HardDrive } from "lucide-react";
 
 export default function Home() {
   return (
     <main className="desk">
       <nav className="topline" aria-label="全局导航">
         <a className="logotype" href="/" aria-label="期末练场首页">
-          <span className="app-icon"><BookOpen strokeWidth={2.2} /></span>
+          <span className="app-icon" aria-hidden="true" />
           期末练场
         </a>
         <ApiStatus />
