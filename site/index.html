@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>期末练场 · 把课件变成你的模拟卷</title>
+<meta name="description" content="免费开源的本地复习工具。导入 PPTX、PDF、Word 或截图，从原文练习到按考试范围组卷。在线试做 5 道数据结构题，免登录。">
+<meta name="theme-color" content="#082763">
+<meta property="og:title" content="期末练场 · 把课件变成你的模拟卷">
+<meta property="og:description" content="试做 5 道题，看看你还记得多少。Windows 免安装，开源免费。">
+<meta property="og:image" content="https://axxxz-h.github.io/term-practice/share.png">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body><div class="desk">
+<div class="sky">
+<header class="wrap">
+<a class="brand" href="./"><img src="mark.svg" width="42" height="42" alt="">期末练场</a>
+<nav><a href="#tour">功能导览</a><a href="#faq">常见问题</a><a class="lens" href="https://github.com/Axxxz-h/term-practice">GitHub ↗</a></nav>
+</header>
+<main class="wrap">
+<div class="intro">
+<div class="eyebrow"><i></i>免费开源　·　本地运行　·　无需注册</div>
+<h1>把课件变成<br>你的模拟卷<span>。</span></h1>
+<p>导入课件，按老师给的范围、题型和分值组卷。<br>交卷后，顺着错题找回课件里的那句话。</p>
+<div class="actions"><a class="primary" href="https://github.com/Axxxz-h/term-practice/releases/latest/download/Term-Practice-Windows-x64.zip"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载 Windows 版</a><a class="lens" href="#demo" id="try">在线试做 ↓</a></div>
+<small>Windows x64 · 解压即用　/　AI 组卷需自配模型</small>
+</div>
+<section id="demo" aria-label="在线试做" class="lens" tabindex="-1">
+<div class="row"><strong>随手练 <span>数据结构</span></strong><b id="count">01 / 05</b></div>
+<div id="track"><div></div></div>
+<div id="quiz"><noscript>请启用 JavaScript 试做例题。</noscript></div>
+</section>
+</main>
+<div class="wrap footline"><a href="#tour">往下看，了解复习流程　↓</a><a href="sample.docx" download="数据结构-期末复习提纲.docx">下载示例课件 .docx ↗</a></div>
+</div>
+<section class="wrap section" id="tour">
+<p class="kicker">复习流程</p><h2>从一份课件，到一轮自测。</h2>
+<div class="gallery">
+<div id="steps">
+<button aria-pressed="true" data-img="course" data-alt="课件列表与解析状态"><em>01</em>导入课堂资料<span>把 PPTX、PDF、DOCX 和截图放进课程。扫描页和图片由本机 OCR 识别。</span></button>
+<button aria-pressed="false" data-img="memory" data-alt="快速练习，展开课件原文进行核对"><em>02</em>先回忆，再翻原文<span>盖住后半句，凭记忆补全知识点。点开原文就能核对，零碎时间也能练。</span></button>
+<button aria-pressed="false" data-img="blueprint" data-alt="考试蓝图中的范围、题型和分值设置"><em>03</em>按考试要求组卷<span>配置模型，选择重点和分值。计时作答后查看解析，把错题留到下一轮。</span></button>
+</div>
+<img id="shot" src="course.webp" alt="课件列表与解析状态" loading="lazy">
+</div>
+</section>
+<section id="faq" class="wrap section">
+<p class="kicker">开始之前</p><h2>常见问题</h2>
+<details open><summary>哪些功能可以免费使用？</summary><p>官网提供五道预设题，不接收文件。下载版的课件解析、离线 OCR 和快速练习不需要模型。默认演示模式只用于了解流程。正式 AI 出题需<a href="https://github.com/Axxxz-h/term-practice#模型配置">配置兼容模型</a>，服务商可能收费。</p></details>
+<details><summary>Windows 版怎么启动？</summary><p>将 ZIP 完整解压到可写的文件夹，双击「启动期末练场.exe」，保持启动窗口打开。若没有自动跳转，请访问 http://localhost:3000 。首次试用可以直接导入随包的示例课件。<a href="https://github.com/Axxxz-h/term-practice/releases/latest">查看版本与校验值 ↗</a></p></details>
+<details><summary>课件和答题记录保存在哪里？</summary><p>默认保存在下载版目录下的 data 文件夹。接入外部模型后，相关课件片段可能发送给服务商，请确认内容可以分享。升级前先备份本地数据和配置。</p></details>
+<details><summary>手机、macOS 和 Linux 能用吗？</summary><p>手机可在本页试做预设题。免安装包面向 Windows x64，其他桌面系统可以按 <a href="https://github.com/Axxxz-h/term-practice#直接启动">README</a> 从源码运行。</p></details>
+<footer><span>期末练场　·　MIT License</span><a href="https://github.com/Axxxz-h/term-practice/issues">反馈问题 ↗</a></footer>
+</section>
+</div></body></html>
