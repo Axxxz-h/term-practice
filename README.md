@@ -1,8 +1,8 @@
 # 期末练场 · Term Practice
 
-**把老师的课件变成你的模拟卷。** 导入一学期的 PPT、PDF、Word 和截图，选好考试范围，按题型与分值生成试卷。交卷后，从每道题的解析回到课件原文。
+**把老师的课件变成你的模拟卷。** 导入一学期的 PPTX、PDF、Word 和截图，选好考试范围，按题型与分值生成试卷。交卷后，从每道题的解析回到课件原文。
 
-[在线试做 5 题](https://axxxz-h.github.io/term-practice/#demo) · [下载 Windows x64 免安装版](https://github.com/Axxxz-h/term-practice/releases/latest/download/Term-Practice-Windows-x64.zip) · [下载源码包](https://github.com/Axxxz-h/term-practice/archive/refs/heads/main.zip) · [Windows 启动](#直接启动) · [模型配置](#模型配置) · [常见问题](#常见问题)
+[官网](https://axxxz-h.github.io/term-practice/) · [36 秒演示](https://axxxz-h.github.io/term-practice/#video) · [在线试做 5 题](https://axxxz-h.github.io/term-practice/#demo) · [下载 Windows x64 免安装版](https://github.com/Axxxz-h/term-practice/releases/latest/download/Term-Practice-Windows-x64.zip) · [下载源码包](https://github.com/Axxxz-h/term-practice/archive/refs/heads/main.zip) · [Windows 启动](#直接启动) · [模型配置](#模型配置) · [常见问题](#常见问题)
 
 ![期末练场首页，左侧可创建课程，右侧可试做一道例题](docs/images/home.webp)
 
